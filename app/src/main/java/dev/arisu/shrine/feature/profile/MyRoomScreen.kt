@@ -84,6 +84,9 @@ import dev.arisu.shrine.data.model.Post
 import dev.arisu.shrine.data.remote.toApiMessage
 import dev.arisu.shrine.data.repo.Shrine
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import dev.arisu.shrine.data.model.Achievement
 import dev.arisu.shrine.data.model.ProfileTab
@@ -155,29 +158,41 @@ fun MyRoomScreen(
     var note by remember { mutableStateOf<String?>(null) }
 
     suspend fun load() {
-        try {
-            val room = Shrine.myRoom()
-            me = room.me
-            tiles = room.tiles
-            today = Triple(room.todayMinutes, room.todayPosts, room.todayComments)
-            achievements = room.achievements
-            // 三个计数各自容错：一个请求失败不该把「我的内容」四行全打成 0 篇
-            var trackedN = 0
-            var likedN = 0
-            var favoritedN = 0
-            try { trackedN = Shrine.postsByAuthor(room.me.id, "tracked").size } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-            }
-            try { likedN = Shrine.postsByAuthor(room.me.id, "liked").size } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-            }
-            try { favoritedN = Shrine.postsByAuthor(room.me.id, "favorited").size } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-            }
-            counts = Quad(room.me.postCount, trackedN, likedN, favoritedN)
-            failed = false
-            roomMemory.put("room", room.me.id, RoomSnapshot(room.me, tiles, today, achievements, counts))
+        // 单个计数失败只归零自己：一个请求挂掉不该把「我的内容」四行全打成 0 篇
+        suspend fun countOf(id: String, tab: String): Int = try {
+            Shrine.postsByAuthor(id, tab).size
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
+            0
+        }
+        val meId = Shrine.me.value?.id
+        try {
+            coroutineScope {
+                // 房间详情与三个计数互不依赖，一起发：此前是串行四跳
+                val roomJob = async { Shrine.myRoom() }
+                val countJobs = meId?.let { id ->
+                    listOf("tracked", "liked", "favorited").map { tab ->
+                        async { countOf(id, tab) }
+                    }
+                }
+                val room = roomJob.await()
+                me = room.me
+                tiles = room.tiles
+                today = Triple(room.todayMinutes, room.todayPosts, room.todayComments)
+                achievements = room.achievements
+                val n = countJobs?.map { it.await() }
+                    ?: listOf(
+                        countOf(room.me.id, "tracked"),
+                        countOf(room.me.id, "liked"),
+                        countOf(room.me.id, "favorited"),
+                    )
+                counts = Quad(room.me.postCount, n[0], n[1], n[2])
+                failed = false
+                roomMemory.put("room", room.me.id, RoomSnapshot(room.me, tiles, today, achievements, counts))
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
             // 已有内容时刷新失败保留旧页面，只有首载无数据才进入失败态
             if (me == null) failed = true
         }

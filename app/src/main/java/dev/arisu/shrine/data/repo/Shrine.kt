@@ -2,6 +2,7 @@ package dev.arisu.shrine.data.repo
 
 import android.content.Context
 import dev.arisu.shrine.core.media.stagePickedImage
+import dev.arisu.shrine.core.util.SingleFlight
 import dev.arisu.shrine.core.util.TimeFmt
 import dev.arisu.shrine.core.util.streakDays
 import dev.arisu.shrine.data.AccountVault
@@ -77,6 +78,7 @@ import dev.arisu.shrine.data.remote.UserDto
 import dev.arisu.shrine.data.remote.apiCall
 import dev.arisu.shrine.data.remote.toApiMessage
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -98,6 +100,12 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import java.io.File
 
+/** 详情页内存接力的容量：一屏来回翻看的帖子数远小于这个 */
+private const val POST_MEMORY_MAX = 32
+
+/** 缓存的本人资料最多信这么久：超过就还走一次启动校验，避免设备长期离线仍是登录态 */
+private const val CACHED_ME_MAX_AGE = 30L * 24 * 3600
+
 /** 会话状态：启动检查 → 已登录 / 未登录 */
 sealed interface SessionState {
     data object Booting : SessionState
@@ -112,6 +120,8 @@ sealed interface SessionState {
 object Shrine {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** 同键只发一次：预热与页面同时要同一份数据时不再各拉一遍 */
+    private val singleFlight = SingleFlight(scope)
     private lateinit var session: SessionStore
     private lateinit var vault: AccountVault
 
@@ -126,6 +136,47 @@ object Shrine {
 
     private val _me = MutableStateFlow<User?>(null)
     val me: StateFlow<User?> = _me
+
+    /**
+     * 最近打开过的帖子（内存，按用户隔离）。
+     *
+     * 列表接口本来就带完整正文：点进详情先摆这一份，正文不必再等一次网络；
+     * 详情里点过的赞/评论数也会写回这里，返回列表时卡片数字跟着对齐。
+     * 上限 32 条，够覆盖一次来回翻看的范围。
+     */
+    private val postMemory = object : LinkedHashMap<String, Post>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Post>?) =
+            size > POST_MEMORY_MAX
+    }
+
+    private fun postMemoryKey(postNo: String): String = "${_me.value?.id ?: "anon"}|$postNo"
+
+    fun rememberPost(post: Post) {
+        synchronized(postMemory) { postMemory[postMemoryKey(post.id)] = post }
+    }
+
+    fun memoryPost(postNo: String): Post? =
+        synchronized(postMemory) { postMemory[postMemoryKey(postNo)] }
+
+    fun forgetPost(postNo: String) {
+        synchronized(postMemory) { postMemory.remove(postMemoryKey(postNo)) }
+    }
+
+    private fun clearPostMemory() = synchronized(postMemory) { postMemory.clear() }
+
+    /**
+     * 列表脏标记：发帖/删帖/改帖这类会改变列表本身的操作置位，
+     * 列表页下次露面时据此强制重拉；只是读、点赞、评论则靠 postMemory 就地 patch，
+     * 不动已翻好的页与滚动位置。
+     */
+    private val postsDirty = AtomicBoolean(false)
+    private val emasDirty = AtomicBoolean(false)
+
+    fun markPostsDirty() = postsDirty.set(true)
+    fun consumePostsDirty(): Boolean = postsDirty.getAndSet(false)
+
+    fun markEmasDirty() = emasDirty.set(true)
+    fun consumeEmasDirty(): Boolean = emasDirty.getAndSet(false)
 
     /** 截图测试种子：直接注入会话数据（不进生产逻辑，仅测试基建调用） */
     fun seedForTest(user: User?) {
@@ -262,29 +313,60 @@ object Shrine {
         }
     }
 
+    /**
+     * 同一份数据同一时刻只发一次请求：预热和页面同时要时不重复拉。
+     * 网络成功即落盘；连接层面的失败回读上次的数据。
+     *
+     * maxAgeSeconds > 0 表示这份数据允许在这么长时间内直接读缓存、不联网，
+     * 只给职员名单/版本日志/表情这类静态数据用——帖子与评论不能这样，
+     * 否则别人刚发的内容要等窗口过期才看得见。
+     */
     private suspend fun <T> cached(
         key: String,
         serializer: KSerializer<T>,
+        maxAgeSeconds: Long = 0,
         cacheIf: (T) -> Boolean = { true },
         fetch: suspend () -> T,
     ): T {
         val fullKey = scopedKey(key)
-        return try {
-            val fresh = fetch()
-            // 空列表不落盘：网络抖动时不会拿陈旧空列表冒充“没有帖子”
-            // 落盘是 JSON 序列化+写文件+目录扫描，必须离开主线程
-            if (cacheIf(fresh)) withContext(Dispatchers.IO) { CacheStore.put(fullKey, serializer, fresh) }
-            _staleNotice.value = null
-            fresh
-        } catch (e: Exception) {
-            if (e is ApiError || e !is IOException) throw e
-            val snap = withContext(Dispatchers.IO) { CacheStore.get(fullKey, serializer) } ?: throw e
+        if (maxAgeSeconds > 0) {
+            val snap = withContext(Dispatchers.IO) { CacheStore.get(fullKey, serializer) }
+            if (snap != null && nowSeconds() - snap.cachedAt <= maxAgeSeconds) {
+                _staleNotice.value = null
+                return snap.value
+            }
+        }
+        val result = singleFlight.run(fullKey) { fetchOrCache(fullKey, serializer, cacheIf, fetch) }
+        if (result.staleAt != null) {
             // 板块预热也会走到这里：它失败不该在用户当前页面上立横幅，
             // 横幅只反映「用户正在看的这份数据是不是旧的」
-            if (!warming) _staleNotice.value = "网络不佳，展示的是 ${cacheAgo(snap.cachedAt)}的数据，刷新后更新"
-            snap.value
+            if (!warming) _staleNotice.value = "网络不佳，展示的是 ${cacheAgo(result.staleAt)}的数据，刷新后更新"
+        } else {
+            _staleNotice.value = null
         }
+        return result.value
     }
+
+    private class Fetched<T>(val value: T, val staleAt: Long?)
+
+    private suspend fun <T> fetchOrCache(
+        fullKey: String,
+        serializer: KSerializer<T>,
+        cacheIf: (T) -> Boolean,
+        fetch: suspend () -> T,
+    ): Fetched<T> = try {
+        val fresh = fetch()
+        // 空列表不落盘：网络抖动时不会拿陈旧空列表冒充“没有帖子”
+        // 落盘是 JSON 序列化+写文件+目录扫描，必须离开主线程
+        if (cacheIf(fresh)) withContext(Dispatchers.IO) { CacheStore.put(fullKey, serializer, fresh) }
+        Fetched(fresh, null)
+    } catch (e: Exception) {
+        if (e is ApiError || e !is IOException) throw e
+        val snap = withContext(Dispatchers.IO) { CacheStore.get(fullKey, serializer) } ?: throw e
+        Fetched(snap.value, snap.cachedAt)
+    }
+
+    private fun nowSeconds(): Long = System.currentTimeMillis() / 1000
 
     // ── 首帧预置（peek） ────────────────────────────────────
     //
@@ -387,6 +469,10 @@ object Shrine {
             _sessionState.value = SessionState.LoggedOut
             return
         }
+        // 先把上次校验成功过的本人资料摆上来：缓存键带用户 id，没有 me 之前
+        // 主界面所有 peek 都落在 anon 前缀上，等于缓存白存。之后照常联网校验：
+        // 网络失败就继续用这份（横幅说明数据是旧的），服务端明确拒绝才回登录
+        restoreCachedMe()
         try {
             // access 过期则用 refresh 续期
             if (access.isNotEmpty()) {
@@ -405,10 +491,7 @@ object Shrine {
                 // （续签都成功了，会话是活的，抖一下最多是资料旧一点）
                 runCatching { applyMe(apiCall { Api.service.me() }) }
                 if (_sessionState.value !is SessionState.LoggedIn) {
-                    val cached = withContext(Dispatchers.IO) {
-                        val uid = session.currentUserId()
-                        if (uid.isEmpty()) null else CacheStore.get("me|$uid", User.serializer())?.value
-                    }
+                    val cached = readCachedMe()?.value
                     if (cached != null) {
                         _me.value = cached
                         _sessionState.value = SessionState.LoggedIn(cached)
@@ -422,10 +505,7 @@ object Shrine {
                 // 登录页，缓存里的一切也一起看不见了。只有续签被服务端明确拒绝
                 // （401，即 sessionDeadFired 已被置位）才认账登出
                 val rejected = sessionDeadFired
-                val cached = if (e is ApiError && rejected) null else withContext(Dispatchers.IO) {
-                    val uid = session.currentUserId()
-                    if (uid.isEmpty()) null else CacheStore.get("me|$uid", User.serializer())?.value
-                }
+                val cached = if (e is ApiError && rejected) null else readCachedMe()?.value
                 if (cached != null) {
                     _me.value = cached
                     _sessionState.value = SessionState.LoggedIn(cached)
@@ -435,6 +515,21 @@ object Shrine {
                 }
             }
         }
+    }
+
+    /** 上次成功校验后落盘的本人资料；超过信任期就当没有 */
+    private suspend fun readCachedMe(): CacheStore.Snapshot<User>? {
+        val uid = session.currentUserId()
+        if (uid.isEmpty()) return null
+        val snap = withContext(Dispatchers.IO) { CacheStore.get("me|$uid", User.serializer()) } ?: return null
+        return snap.takeIf { nowSeconds() - it.cachedAt <= CACHED_ME_MAX_AGE }
+    }
+
+    /** 冷启动的缓存会话：只有确实存过资料、且没超过信任期才用 */
+    private suspend fun restoreCachedMe() {
+        val snap = readCachedMe() ?: return
+        _me.value = snap.value
+        _sessionState.value = SessionState.LoggedIn(snap.value)
     }
 
     private suspend fun applyMe(meDto: MeDto) {
@@ -459,6 +554,13 @@ object Shrine {
         // 预热属于这个会话：会话结束就停，免得无人接的请求继续占带宽
         warmJob?.cancel()
         warmedUserId = null
+        clearPostMemory()
+        postsDirty.set(false)
+        emasDirty.set(false)
+        // 服务端已经明确判死：缓存里的本人资料不能再留着，否则下次冷启动
+        // 又把它摆出来、再被踢一次（离线且会话仍有效时才允许继续读）
+        val uid = session.currentUserId()
+        if (uid.isNotEmpty()) withContext(Dispatchers.IO) { CacheStore.remove("me|$uid") }
         _sessionState.value = SessionState.LoggedOut
     }
 
@@ -473,6 +575,9 @@ object Shrine {
         // 但没必要让它继续跑）
         warmJob?.cancel()
         warmedUserId = null
+        clearPostMemory()
+        postsDirty.set(false)
+        emasDirty.set(false)
     }
 
     private suspend fun refreshTokens(): Boolean {
@@ -533,6 +638,9 @@ object Shrine {
         Api.updateSession(trimmed, "", "")
         // 换服即清缓存：弱网回读不能再翻出上一台服务器的帖子/用户数据
         CacheStore.clear()
+        clearPostMemory()
+        postsDirty.set(false)
+        emasDirty.set(false)
     }
 
     // ── 认证 ────────────────────────────────────────────────
@@ -752,9 +860,12 @@ object Shrine {
     suspend fun createPost(board: Board, title: String, body: String, intro: String = "", cover: String = ""): Post =
         apiCall { Api.service.createPost(PostReq(board.wire, title, body, intro, cover)) }
             .toPost()
-            // 立起「刚发过帖」旗标：茶话列表下次露面时回顶并重拉第一页，
+            // 立起「刚发过帖」旗标：茶话列表下次露面时重拉第一页，
             // 新帖就在第一行，不用用户自己往下找
-            .also { _justPublished.value = true }
+            .also {
+                _justPublished.value = true
+                markPostsDirty()
+            }
 
     suspend fun updatePost(id: String, title: String?, intro: String?, body: String?, board: Board? = null, cover: String? = null): Post {
         val post = apiCall {
@@ -771,12 +882,16 @@ object Shrine {
         withContext(Dispatchers.IO) {
             CacheStore.put(scopedKey(cacheKey("post", id)), Post.serializer(), post)
         }
+        rememberPost(post)
+        markPostsDirty()
         return post
     }
 
     /** 宫司及以上：切换精华/置顶（服务端做权限校验） */
     suspend fun deletePost(id: String, reason: String? = null) {
         apiCall { Api.service.deletePost(postKey(id), DeleteReasonReq(reason ?: "")) }
+        forgetPost(id)
+        markPostsDirty()
     }
 
     suspend fun toggleUp(id: String): Pair<Boolean, Int> {
@@ -799,10 +914,10 @@ object Shrine {
         apiCall { Api.service.toggleFavorite(postKey(id), FavoriteReq(collectionId)) }.favorited
 
     suspend fun toggleEssence(id: String): Boolean =
-        apiCall { Api.service.toggleEssence(postKey(id)) }.essence
+        apiCall { Api.service.toggleEssence(postKey(id)) }.essence.also { markPostsDirty() }
 
     suspend fun togglePin(id: String): Boolean =
-        apiCall { Api.service.togglePin(postKey(id)) }.pinned
+        apiCall { Api.service.togglePin(postKey(id)) }.pinned.also { markPostsDirty() }
 
     suspend fun reportPost(id: String, reason: String) {
         apiCall { Api.service.reportPost(postKey(id), ReportReq(reason)) }
@@ -815,6 +930,7 @@ object Shrine {
     // 管理删除他人回复必须带理由（服务端强校验），作者自删 reason 传 null
     suspend fun deleteEmaReply(emaId: Int, replyId: String, reason: String? = null) {
         apiCall { Api.service.deleteEmaReply(emaId.toLong(), replyId.toLongOrNull() ?: 0L, dev.arisu.shrine.data.remote.DeleteReasonReq(reason ?: "")) }
+        markEmasDirty()
     }
 
     suspend fun reportEma(emaId: Int, reason: String) {
@@ -856,8 +972,9 @@ object Shrine {
         }
     }
 
-    /** 评论数变更后同步帖子缓存，避免重进详情时旧计数先闪一下 */
+    /** 评论数变更后同步帖子缓存与内存，避免重进详情/返回列表时旧计数先闪一下 */
     suspend fun cachePost(postNo: String, post: Post) {
+        rememberPost(post)
         withContext(Dispatchers.IO) {
             CacheStore.put(scopedKey(cacheKey("post", postNo)), Post.serializer(), post)
         }
@@ -896,18 +1013,21 @@ object Shrine {
 
     suspend fun createEma(title: String, body: String, tags: List<EmaTag>): Ema =
         apiCall { Api.service.createEma(EmaReq(title, body, tags.map { it.wire })) }.toEma()
+            .also { markEmasDirty() }
 
     suspend fun updateEma(id: Int, title: String?, body: String?, tags: List<EmaTag>?): Ema =
         apiCall {
             Api.service.updateEma(id.toLong(), EmaPatchReq(title, body, tags?.map { it.wire }))
-        }.toEma()
+        }.toEma().also { markEmasDirty() }
 
     suspend fun deleteEma(id: Int, reason: String? = null) {
         apiCall { Api.service.deleteEma(id.toLong(), DeleteReasonReq(reason ?: "")) }
+        markEmasDirty()
     }
 
     suspend fun updateEmaState(id: Int, state: EmaState) {
         apiCall { Api.service.setEmaState(id.toLong(), EmaStateReq(state.wire)) }
+        markEmasDirty()
     }
 
     suspend fun emaReplies(id: Int): List<EmaReply> =
@@ -917,6 +1037,7 @@ object Shrine {
 
     suspend fun addEmaReply(id: Int, content: String): EmaReply =
         apiCall { Api.service.addEmaReply(id.toLong(), EmaReplyReq(content)) }.toEmaReply()
+            .also { markEmasDirty() }
 
     // ── 奉仕会 ──────────────────────────────────────────────
 
@@ -924,7 +1045,8 @@ object Shrine {
     data class StaffGroup(val role: Role, val roleName: String, val members: List<User>)
 
     suspend fun staffGroups(): List<StaffGroup> =
-        cached(cacheKey("staff"), ListSerializer(StaffGroup.serializer())) {
+        // 名单一天也未必变一次：一分钟内重进直接读缓存，不再跨境拉一遍
+        cached(cacheKey("staff"), ListSerializer(StaffGroup.serializer()), maxAgeSeconds = 60) {
             apiCall { Api.service.staff() }.groups.map { g ->
                 StaffGroup(
                     role = g.role.toRole() ?: Role.MEMBER,
@@ -1273,7 +1395,8 @@ object Shrine {
     // ── 神社日志 ────────────────────────────────────────────
 
     suspend fun releases(): List<ReleaseNote> =
-        cached(cacheKey("releases"), ListSerializer(ReleaseNote.serializer())) {
+        // 版本日志按发版才动：一分钟内重进直接读缓存
+        cached(cacheKey("releases"), ListSerializer(ReleaseNote.serializer()), maxAgeSeconds = 60) {
             apiCall { Api.service.releases() }.items.mapIndexed { i, dto ->
                 val kind = when (dto.changeType) {
                     "fix" -> ChangeKind.FIX
@@ -1390,6 +1513,8 @@ object Shrine {
     suspend fun myStickers(): List<Sticker> = cached(
         cacheKey("stickers"),
         ListSerializer(Sticker.serializer()),
+        // 增删表情会直接改写这份缓存，窗口内重开面板不会再拉一次
+        maxAgeSeconds = 60,
         cacheIf = { it.isNotEmpty() },
     ) {
         val res = apiCall { Api.service.myStickers() }

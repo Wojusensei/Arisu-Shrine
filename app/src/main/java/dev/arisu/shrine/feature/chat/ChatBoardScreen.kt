@@ -104,17 +104,32 @@ fun ChatBoardScreen(
     // 板块与排序可跨页面驻留：进帖子详情再返回，不重置回「正殿 · 最新」
     var board by rememberSaveable { mutableStateOf(initialBoard) }
     var sort by rememberSaveable { mutableStateOf(initialSort) }
-    // 板块首屏内容：内存记忆（同进程切回来）→ 落盘缓存（冷启动）→ 都没有才转圈
-    fun firstPaint(b: Board, s: PostSort): ListState<Post>? =
-        feedMemory.get(b to s, Shrine.me.value?.id)
-            ?: Shrine.peekPosts(b, s)?.let { ListState.Ok(it.items, it.total) }
+    // 板块首屏内容：内存记忆（同进程切回来）→ 落盘缓存（冷启动）→ 都没有才转圈。
+    // 详情里点过的赞/评论数已经写回内存，这里顺手把卡片上的旧数字换掉
+    fun firstPaint(b: Board, s: PostSort): ListState<Post>? {
+        fun patched(items: List<Post>) = items.map { Shrine.memoryPost(it.id) ?: it }
+        (feedMemory.get(b to s, Shrine.me.value?.id) as? ListState.Ok<Post>)?.let {
+            return ListState.Ok(patched(it.items), it.total)
+        }
+        return Shrine.peekPosts(b, s)?.let { ListState.Ok(patched(it.items), it.total) }
+    }
     var state by remember {
         mutableStateOf(firstPaint(board, sort) ?: ListState.Loading)
     }
     var loadingMore by remember { mutableStateOf(false) }
     var loadMoreFailed by remember { mutableStateOf(false) }
-    var page by remember { mutableStateOf(1) }
-    var endReached by remember { mutableStateOf(false) }
+    // 返回详情时页面会被重建，翻页进度靠首屏内容反推，不能从 1 重新数
+    val restoredSnap = state as? ListState.Ok<Post>
+    var page by remember {
+        mutableStateOf(
+            restoredSnap?.let {
+                if (it.items.isEmpty()) 1 else (it.items.size + FEED_PAGE_SIZE - 1) / FEED_PAGE_SIZE
+            } ?: 1
+        )
+    }
+    var endReached by remember {
+        mutableStateOf(restoredSnap != null && restoredSnap.items.size >= restoredSnap.total)
+    }
     var reloadKey by remember { mutableStateOf(0) }
     // 刷新代数：loadFirst 每次执行递增。page 快照比对在「刷新把 page 重置为 1」时失效
     //（snapPage 恰为 1 则恒真），在途的旧 loadMore 响应会拼回刷新前的数据，以代数兜底
@@ -160,7 +175,22 @@ fun ChatBoardScreen(
             Shrine.me.value?.id?.let { feedMemory.put(board to sort, it, ok) }
         }
     }
-    LaunchedEffect(board, sort, reloadKey) { loadFirst() }
+    // 从详情/搜索返回时 effect 会重跑一次：同一筛选下已有内存内容就不再重拉第一页，
+    // 只有新进入、切板块/排序、下拉刷新，或本会话里改过列表（发帖/删帖/改帖）才刷新
+    var loadedQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    var loadedReload by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(board, sort, reloadKey) {
+        val query = "${board.name}|${sort.name}"
+        val dirty = Shrine.consumePostsDirty()
+        val published = Shrine.consumeJustPublished()
+        val memory = feedMemory.get(board to sort, Shrine.me.value?.id)
+        if (loadedQuery == query && loadedReload == reloadKey && memory != null && !dirty && !published) {
+            return@LaunchedEffect
+        }
+        loadFirst()
+        loadedQuery = query
+        loadedReload = reloadKey
+    }
 
     fun loadMore() {
         val current = state as? ListState.Ok ?: return
@@ -296,8 +326,11 @@ fun ChatBoardScreen(
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 items(s.items, key = { it.id }, contentType = { "post" }) { post ->
-                                    // 每行只建一次点击闭包：未读心跳带着整页重组时，卡不必换实例
-                                    val open = remember(post.id, onOpenPost) { { onOpenPost(post.id) } }
+                                    // 每行只建一次点击闭包：未读心跳带着整页重组时，卡不必换实例。
+                                    // 列表本来就有完整正文：点进详情先摆这一份，正文不必再等网络
+                                    val open = remember(post, onOpenPost) {
+                                        { Shrine.rememberPost(post); onOpenPost(post.id) }
+                                    }
                                     PostCard(post = post, onClick = open)
                                 }
                                 item(key = "footer") {

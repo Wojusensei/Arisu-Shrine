@@ -129,6 +129,15 @@ object CacheStore {
         }.getOrNull()
     }
 
+    /** 删单条：会话被服务端判死时用，下次冷启动不该再把失效身份摆出来 */
+    fun remove(key: String) {
+        val name = sha(key)
+        mirror.remove(name)
+        memoRemove(name)
+        if (!::dir.isInitialized) return
+        runCatching { fileFor(key).delete() }
+    }
+
     /** 全量清空：登出 / 注销 / 更换服务器时调用，磁盘与镜像都不留下能回读的旧会话数据 */
     fun clear() {
         mirror.clear()

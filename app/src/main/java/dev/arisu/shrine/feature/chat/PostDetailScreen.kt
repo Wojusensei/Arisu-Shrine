@@ -147,6 +147,8 @@ import kotlinx.serialization.json.Json
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -185,9 +187,9 @@ fun PostDetailScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    // 首帧：先把上次读到的帖与评论摆上来（列表点进来几乎无感），网络回来再覆盖。
+    // 首帧：先摆列表里那份完整正文（内存），其次上次落盘的帖与评论，网络回来再覆盖。
     // 拿得到缓存就当已就绪，刷新失败也不把用户从内容上踢下去
-    var post by remember { mutableStateOf(Shrine.peekPost(postId)) }
+    var post by remember { mutableStateOf(Shrine.memoryPost(postId) ?: Shrine.peekPost(postId)) }
     var comments by remember { mutableStateOf(Shrine.peekComments(postId) ?: emptyList()) }
     // 显示用：回复归到主消息名下（分割线规则也依赖这个次序）
     val commentsShown = remember(comments) { comments.groupedByThread() }
@@ -243,12 +245,17 @@ fun PostDetailScreen(
     // 首载与下拉刷新共用。刷新失败时保留已有内容继续阅读，只有首载才进入错误态
     suspend fun refresh() {
         try {
-            val p = Shrine.post(postId)
-            // 长正文的块解析放到后台，主线程只负责渲染缓存结果；
-            // 解析失败也照常显示原文，不把整页打进错误态
-            withContext(Dispatchers.Default) { runCatching { parseMarkdown(p.body) } }
-            post = p
-            comments = Shrine.commentsOf(postId)
+            coroutineScope {
+                // 帖与评论互不依赖：并行发，正文先落地，评论到了再补
+                val postJob = async { Shrine.post(postId) }
+                val commentsJob = async { Shrine.commentsOf(postId) }
+                val p = postJob.await()
+                // 长正文的块解析放到后台，主线程只负责渲染缓存结果；
+                // 解析失败也照常显示原文，不把整页打进错误态
+                withContext(Dispatchers.Default) { runCatching { parseMarkdown(p.body) } }
+                post = p
+                comments = commentsJob.await()
+            }
             loadState = "ok"
             errorMsg = null
         } catch (e: dev.arisu.shrine.data.remote.ApiError) {
@@ -320,6 +327,9 @@ fun PostDetailScreen(
             ),
         )
     }
+
+    // 正文/互动状态一变就写回内存：返回列表时卡片上的赞数、评论数跟着对齐
+    LaunchedEffect(post) { post?.let { Shrine.rememberPost(it) } }
 
     /**
      * 服务端删评论会连整棵子树一起软删；本地列表与缓存也按同一范围移除，

@@ -113,6 +113,8 @@ import dev.arisu.shrine.data.model.EmaTag
 import dev.arisu.shrine.data.model.ReleaseNote
 import dev.arisu.shrine.data.model.Role
 import dev.arisu.shrine.data.model.User
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
 /* ══════════════════════════════════════════════════════════════════
@@ -319,8 +321,18 @@ private fun EmaSection(
     // 之前下拉一次就整页替换成加载态，接口一慢「少女祈祷中」就永远停在屏上。
     // 请求序号：筛选连点/下拉刷新与晚到的旧响应竞态时，只有最新一次请求允许落地
     var loadSeq by remember { mutableStateOf(0) }
-    var page by remember { mutableStateOf(1) }
-    var endReached by remember { mutableStateOf(false) }
+    // 返回详情时页面会被重建，翻页进度靠首屏内容反推，不能从 1 重新数
+    val emaRestored = state as? ListState.Ok<Ema>
+    var page by remember {
+        mutableStateOf(
+            emaRestored?.let {
+                if (it.items.isEmpty()) 1 else (it.items.size + EMA_PAGE_SIZE - 1) / EMA_PAGE_SIZE
+            } ?: 1
+        )
+    }
+    var endReached by remember {
+        mutableStateOf(emaRestored != null && emaRestored.items.size >= emaRestored.total)
+    }
     var loadingMore by remember { mutableStateOf(false) }
     var loadMoreFailed by remember { mutableStateOf(false) }
     // 刷新在途标志：load 会先把 page 置成按条数反推的页码，若此刻触底加载，
@@ -398,17 +410,24 @@ private fun EmaSection(
     }
 
     // 换标签 / 状态 / 排序时：亮一次加载态并滚回顶部；只认真正的切换——
-    // 进绘马详情再返回时 effect 会重跑一次，那会儿清空/滚顶会打断读者（与茶话页同规矩）
+    // 进绘马详情再返回时 effect 会重跑一次，那会儿清空/滚顶会打断读者（与茶话页同规矩），
+    // 同一筛选下已有内存内容也不再重拉第一页；绘马被回复/改状态后由脏标记强制刷新
     var emaFilterKey by rememberSaveable { mutableStateOf("") }
+    var emaLoadedKey by rememberSaveable { mutableStateOf("") }
     val emaListState = rememberLazyListState()
     LaunchedEffect(tags.toList(), states.toList(), sort) {
         val key = tags.joinToString(",") { it.name } + "|" + states.joinToString(",") { it.name } + "|" + sort.name
-        if (emaFilterKey.isNotEmpty() && emaFilterKey != key) {
+        val changed = emaFilterKey.isNotEmpty() && emaFilterKey != key
+        if (changed) {
             state = ListState.Loading
             emaListState.scrollToItem(0)
         }
         emaFilterKey = key
+        val memory = emaMemory.get(EmaQuery(tags.toList(), states.toList(), sort), Shrine.me.value?.id)
+        val dirty = Shrine.consumeEmasDirty()
+        if (!changed && emaLoadedKey == key && memory != null && !dirty) return@LaunchedEffect
         load()
+        emaLoadedKey = key
     }
 
     ShrinePullRefreshBox(onRefresh = { load() }, modifier = Modifier.fillMaxSize()) {
@@ -704,12 +723,17 @@ private fun StaffSection(onOpenUser: (String) -> Unit) {
 
     LaunchedEffect(reloadKey) {
         try {
-            groups = Shrine.staffGroups()
-            loadState = ListState.Ok(groups, groups.sumOf { it.members.size }.toLong())
-            // 我的申请状态
-            myApplication = Shrine.myStaffApplication()
-            Shrine.me.value?.id?.let { staffMemory.put("staff", it, StaffSnapshot(groups, myApplication)) }
+            coroutineScope {
+                // 名单与我的申请互不依赖：并行发，名单先到先显示
+                val groupsJob = async { Shrine.staffGroups() }
+                val applicationJob = async { Shrine.myStaffApplication() }
+                groups = groupsJob.await()
+                loadState = ListState.Ok(groups, groups.sumOf { it.members.size }.toLong())
+                myApplication = applicationJob.await()
+                Shrine.me.value?.id?.let { staffMemory.put("staff", it, StaffSnapshot(groups, myApplication)) }
+            }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             // 已有内容时静默刷新失败保留旧列表，只有首载无数据才进入失败态
             if (loadState is ListState.Loading) loadState = ListState.Fail(e.toApiMessage())
         }
