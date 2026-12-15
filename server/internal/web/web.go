@@ -143,6 +143,7 @@ func (w *Web) Router() *gin.Engine {
 		guarded.POST("/me/email/change-request", w.emailChangeRequest)
 		guarded.POST("/me/email/change", w.emailChange)
 		guarded.POST("/me/deactivate", w.deactivate)
+		guarded.POST("/me/custom-preview", w.customPreview)
 		guarded.POST("/me/accounts/:id/swap", w.webAccountSwap)
 		guarded.DELETE("/me/accounts/:id", w.webAccountRemove)
 		guarded.GET("/me/export", w.exportPosts)

@@ -72,8 +72,9 @@ func webLeaderboardOf(b *store.OmikujiBoard) *webLeaderboard {
 	conv := func(rows []store.OmikujiLeaderRow) []webLeaderRow {
 		out := make([]webLeaderRow, 0, len(rows))
 		for _, r := range rows {
+			// 缩略宽度 400：thumbWidths 白名单只有 400/800，200 会整图直发
 			out = append(out, webLeaderRow{
-				Nickname: r.Nickname, Role: r.Role, Avatar: webThumb(r.Avatar, 200),
+				Nickname: r.Nickname, Role: r.Role, Avatar: webThumb(r.Avatar, 400),
 				Luck: r.Luck, Rank: r.Rank, IsMe: r.IsMe, Band: webLuckBand(r.Luck),
 			})
 		}
@@ -213,7 +214,7 @@ func (w *Web) webMePage(c *gin.Context) {
 	data := meRoomData{
 		webPage: page,
 		Owner:   &meModel, Tab: tab,
-		Nickname: u.Nickname, Signature: u.Signature, StatusText: u.StatusText,
+		Nickname: u.Nickname, Signature: webTruncate(u.Signature, 14), StatusText: u.StatusText,
 		Email: u.Email, BlogURL: u.BlogURL, ActiveAvatar: u.ActiveAvatarEnabled,
 	}
 	if err := w.St.FillUserCounts(ctx, &meModel, u.ID); err == nil {
@@ -271,7 +272,9 @@ func (w *Web) webMePage(c *gin.Context) {
 		css := webParseSafeCss(u.CustomCSS)
 		data.CustomStyle = customAreaStyle(css)
 		data.CustomHTML = template.HTML(mdRender(u.CustomMarkdown))
-		data.HasCustom = u.CustomMarkdown != ""
+		// 只写 CSS 不写 md 也算「已编辑」（MyRoomScreen.kt:261/584 按 md||css 判）——
+		// 曾只看 md：只写 CSS 的用户整块消失、入口行还写着「未编辑」
+		data.HasCustom = u.CustomMarkdown != "" || u.CustomCSS != ""
 	}
 	data.Balance = yenText(u.BalanceTenths)
 	data.OnlineHours = int(u.OnlineMinutes / 60)
@@ -320,7 +323,11 @@ type safeCSS struct {
 
 func webParseSafeCss(css string) safeCSS {
 	var out safeCSS
-	for _, d := range strings.Split(css, ";") {
+	// 分隔符与安卓一致：分号、换行、花括号都切——占位符示例本身就是
+	// 选择器写法（.arisu-card { ... }），只按分号切会把键带上花括号丢掉
+	for _, d := range strings.FieldsFunc(css, func(r rune) bool {
+		return r == ';' || r == '\n' || r == '{' || r == '}'
+	}) {
 		i := strings.Index(d, ":")
 		if i <= 0 {
 			continue
@@ -354,16 +361,17 @@ func webParseSafeCss(css string) safeCSS {
 }
 
 func cssNum(v string) int {
+	// 与安卓 cssPxValue 同尺：滤出数字与小数点（"24px" → 24），0..400 之外不收
 	n := 0
+	any := false
 	for _, r := range v {
-		if r < '0' || r > '9' {
-			// 允许一个小数点：粗化取整
-			if r == '.' {
-				continue
-			}
-			return -1
+		if r >= '0' && r <= '9' {
+			n = n*10 + int(r-'0')
+			any = true
 		}
-		n = n*10 + int(r-'0')
+	}
+	if !any || n > 400 {
+		return -1
 	}
 	return n
 }
@@ -374,7 +382,8 @@ func cssHex(v string) string {
 	if len(h) == 3 {
 		h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
 	}
-	if len(h) != 6 {
+	// 3 位展开、6 位原样、8 位按 CSS 的 #RRGGBBAA 通道序原样放行（安卓同规）
+	if len(h) != 6 && len(h) != 8 {
 		return ""
 	}
 	for _, c := range h {
@@ -537,13 +546,13 @@ func (w *Web) webFollowPage(c *gin.Context) {
 		users = append(users, webFollowUser{UserBrief: u, Signature: sig, IsMe: u.ID == v.ID})
 	}
 	data := followListData{
-		webPage: w.webPageWithUnread(c, webPage{Title: "我的关注", Me: v, NavOn: "me", Page: "me"}),
+		webPage: w.webPageWithUnread(c, webPage{Title: "关注", Me: v, NavOn: "me", Page: "me"}),
 		Mode:    mode, Users: users,
 	}
 	// 顶栏右侧「共 N 人」（:119-126）
 	data.Actions = template.HTML(`<span class="top-count">共 ` + strconv.Itoa(len(users)) + ` 人</span>`)
 	if mode == "followers" {
-		data.Title = "我的粉丝"
+		data.Title = "粉丝"
 	}
 	w.webRender(c, http.StatusOK, "follow.html", data)
 }

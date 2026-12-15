@@ -19,7 +19,7 @@
     <span class="rp-pill{{if eq .Status "pending"}} pending{{else}} done{{end}}">{{if eq .Status "pending"}}待处理{{else if eq .Status "resolved"}}已处理{{else}}已驳回{{end}}</span>
   </div>
   <div class="rp-reporter">
-    <a class="avatar ring av22" data-role="{{.Reporter.Role}}" href="/u/{{.Reporter.No}}">{{if .Reporter.Avatar}}<img src="{{.Reporter.Avatar}}" alt="">{{else}}{{initial .Reporter.Nickname}}{{end}}</a>
+    <a class="avatar ring av22" data-role="{{.Reporter.Role}}" href="/u/{{.Reporter.No}}">{{if .Reporter.Avatar}}<img src="{{.Reporter.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Reporter.Nickname}}{{end}}</a>
     <a class="rp-name" href="/u/{{.Reporter.No}}">举报人：{{.Reporter.Nickname}} · {{.Reporter.No}}</a>
     <span class="role-tag" data-role="{{.Reporter.Role}}">{{rolename .Reporter.Role}}</span>
   </div>

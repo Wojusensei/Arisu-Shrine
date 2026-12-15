@@ -1,0 +1,437 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@font-face {
+  font-family: "Arisu Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/noto-serif-400.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Arisu Serif";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/noto-serif-600.woff") format("woff");
+}
+
+:root {
+  color-scheme: light;
+  --bg: #ede8e1;
+  --panel: #f1ece6;
+  --inset: #e4ded5;
+  --ink: #1a1512;
+  --body: #2e2723;
+  --muted-text: #6e655d;
+  --faint: #a09790;
+  --accent: #b02a21;
+  --accent-text: #ffffff;
+  --accent-line: rgba(176, 42, 33, 0.35);
+  --accent-shadow: rgba(176, 42, 33, 0.38);
+  --edge-top: rgba(255, 255, 255, 0.9);
+  --edge-bottom: rgba(198, 188, 173, 0.3);
+  --shadow: rgba(198, 188, 173, 0.62);
+  --glow: rgba(255, 255, 255, 0.6);
+  --pill-bg: #e4ded5;
+  --pill-border: rgba(110, 101, 93, 0.3);
+  --atmosphere: rgba(176, 42, 33, 0.05);
+  --hairline: rgba(110, 101, 93, 0.22);
+  --tint: rgba(176, 42, 33, 0.06);
+  --hover: rgba(110, 101, 93, 0.07);
+  --hero-sun: rgba(176, 42, 33, 0.1);
+  --wm: rgba(176, 42, 33, 0.055);
+  --raise: 4px 5px 12px var(--shadow), inset 0 0 1px #ffffff5c;
+  --raise-sm: 5px 5px 10px var(--shadow), inset 0 0 1px #ffffff75;
+  --raise-lg: 5px 5px 16px var(--shadow), -6px -6px 18px var(--glow);
+  --sink: inset 0 0 4px #cbbfaf73;
+  --sink-lg: inset 0 0 8px #cbbfaf73;
+
+  --radius: 0.75rem;
+  --background: var(--bg);
+  --foreground: var(--body);
+  --card: var(--panel);
+  --card-foreground: var(--ink);
+  --popover: var(--panel);
+  --popover-foreground: var(--body);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-text);
+  --secondary: var(--pill-bg);
+  --secondary-foreground: var(--ink);
+  --muted: var(--pill-bg);
+  --muted-foreground: var(--muted-text);
+  --accent-foreground: var(--accent-text);
+  --destructive: var(--accent);
+  --border: var(--hairline);
+  --input: var(--pill-border);
+  --ring: var(--accent-line);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #0a0e14;
+  --panel: #10151d;
+  --inset: #080b10;
+  --ink: #e6edf3;
+  --body: #ced5de;
+  --muted-text: #8b949e;
+  --faint: #6e7681;
+  --accent: #c73a37;
+  --accent-text: #131820;
+  --accent-line: rgba(199, 58, 55, 0.42);
+  --accent-shadow: rgba(199, 58, 55, 0.4);
+  --edge-top: rgba(58, 66, 80, 0.9);
+  --edge-bottom: rgba(0, 0, 0, 0.3);
+  --shadow: rgba(0, 0, 0, 0.62);
+  --glow: rgba(58, 66, 80, 0.35);
+  --pill-bg: #080b10;
+  --pill-border: rgba(139, 148, 158, 0.3);
+  --atmosphere: rgba(255, 123, 114, 0.05);
+  --hairline: rgba(139, 148, 158, 0.22);
+  --tint: rgba(199, 58, 55, 0.1);
+  --hover: rgba(139, 148, 158, 0.1);
+  --hero-sun: rgba(199, 58, 55, 0.17);
+  --wm: rgba(255, 123, 114, 0.09);
+  --raise: 4px 5px 12px var(--shadow), inset 0 0 1px rgba(255, 255, 255, 0.06);
+  --raise-sm: 5px 5px 10px var(--shadow), inset 0 0 1px rgba(255, 255, 255, 0.08);
+  --sink: inset 0 0 4px rgba(0, 0, 0, 0.45);
+  --sink-lg: inset 0 0 8px rgba(0, 0, 0, 0.45);
+}
+
+@theme inline {
+  --font-sans: "Arisu Serif", "Noto Serif SC", "Source Han Serif SC",
+    "Songti SC", "SimSun", serif;
+  --font-serif: "Arisu Serif", "Noto Serif SC", "Source Han Serif SC",
+    "Songti SC", "SimSun", serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-background: var(--bg);
+  --color-foreground: var(--body);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--body);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-text);
+  --color-secondary: var(--pill-bg);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--pill-bg);
+  --color-muted-foreground: var(--muted-text);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-text);
+  --color-destructive: var(--accent);
+  --color-border: var(--hairline);
+  --color-input: var(--pill-border);
+  --color-ring: var(--accent);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply min-h-screen font-sans text-foreground antialiased;
+    background:
+      linear-gradient(180deg, var(--atmosphere), transparent 340px),
+      var(--bg);
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgba(176, 42, 33, 0.18);
+  }
+
+  .dark ::selection {
+    background: rgba(199, 58, 55, 0.28);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+}
+
+/* ── 凸起面板与凹槽 ─────────────────────────────────── */
+.panel-raised {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    linear-gradient(180deg, var(--edge-top), var(--edge-bottom)) border-box;
+  box-shadow: var(--raise-sm);
+}
+
+.panel-raised-hover {
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.panel-raised-hover:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    6px 6px 16px var(--shadow),
+    -7px -7px 18px var(--glow);
+}
+
+.field-sunken {
+  background: var(--inset);
+  box-shadow: var(--sink);
+}
+
+.pill-control {
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+}
+
+/* ── 落地页首屏 ─────────────────────────────────────── */
+.hero-sun {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(720px, 120vw);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--hero-sun) 0%, transparent 68%);
+  pointer-events: none;
+}
+
+.hero-torii {
+  position: absolute;
+  right: -36px;
+  bottom: 24px;
+  width: 230px;
+  height: 230px;
+  fill: var(--wm);
+  pointer-events: none;
+}
+
+.hero-ring {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--accent-line);
+  border-radius: 50%;
+}
+
+/* ── 正文排版 ───────────────────────────────────────── */
+.docs-prose {
+  font-size: 15.5px;
+  line-height: 1.95;
+  color: var(--body);
+}
+
+.docs-prose > :first-child {
+  margin-top: 0;
+}
+
+.docs-prose p {
+  margin: 0 0 1.1em;
+}
+
+.docs-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 3px;
+}
+
+.docs-prose a:hover {
+  text-decoration-color: var(--accent);
+}
+
+.docs-prose strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.docs-prose h2,
+.docs-prose h3 {
+  position: relative;
+  scroll-margin-top: 79px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.docs-prose h2 {
+  margin: 2.1em 0 0.8em;
+  padding-top: 1.05em;
+  border-top: 1px solid var(--hairline);
+  font-size: 22px;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+}
+
+.docs-prose h2:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.docs-prose h3 {
+  margin: 1.7em 0 0.55em;
+  font-size: 18px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+}
+
+.docs-prose ul,
+.docs-prose ol {
+  margin: 0 0 1.1em;
+  padding-left: 1.5em;
+}
+
+.docs-prose ul {
+  list-style: disc;
+}
+
+.docs-prose ol {
+  list-style: decimal;
+}
+
+.docs-prose li {
+  margin: 0.3em 0;
+  padding-left: 0.1em;
+}
+
+.docs-prose li::marker {
+  color: var(--accent);
+}
+
+.docs-prose code {
+  border: 1px solid var(--pill-border);
+  border-radius: 5px;
+  background: var(--pill-bg);
+  padding: 0.1em 0.35em;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.docs-prose pre {
+  margin: 0 0 1.1em;
+  overflow-x: auto;
+  border: 1px solid var(--pill-border);
+  border-radius: 10px;
+  background: var(--pill-bg);
+  padding: 14px 16px;
+  line-height: 1.7;
+}
+
+.docs-prose pre code {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 0.88em;
+}
+
+.docs-prose blockquote {
+  margin: 1.3em 0;
+  border-left: 2px solid var(--accent);
+  padding: 0.1em 0 0.1em 16px;
+  color: var(--muted-text);
+}
+
+.docs-prose blockquote p {
+  margin: 0;
+}
+
+.docs-prose hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.docs-prose .heading-anchor {
+  margin-left: 8px;
+  color: var(--accent);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.docs-prose h2:hover .heading-anchor,
+.docs-prose h3:hover .heading-anchor,
+.docs-prose .heading-anchor:focus-visible {
+  opacity: 1;
+}
+
+.docs-prose .callout p {
+  margin: 0;
+}
+
+/* 文档侧栏与页内目录的滚动条收细 */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--pill-border) transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--pill-border);
+}
+
+@media (max-width: 640px) {
+  .docs-prose {
+    font-size: 16px;
+    line-height: 2;
+  }
+
+  .docs-prose h2 {
+    font-size: 21px;
+  }
+
+  .docs-prose h3 {
+    font-size: 17.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* 正文里的整幅下载按钮：盖过正文链接的朱色 */
+.docs-prose a.download-button,
+.docs-prose a.download-button:hover {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+.docs-prose .callout .callout-title {
+  margin: 0 0 4px;
+}
+
+@media (max-width: 640px) {
+  .hero-torii {
+    width: 160px;
+    height: 160px;
+    right: -28px;
+    bottom: 16px;
+  }
+}

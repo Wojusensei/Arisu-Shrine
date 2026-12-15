@@ -13,7 +13,7 @@
       data-muted="{{if .Muted}}1{{else}}0{{end}}"
       data-self="{{if .IsSelf}}1{{else}}0{{end}}"></span>
 <div class="neu-surface me-cover">
-  <span class="avatar lg" data-role="{{.User.Role}}">{{if .User.Avatar}}<img src="{{webLocalUpload .User.Avatar}}" alt="{{.User.Nickname}}">{{else}}{{initial .User.Nickname}}{{end}}</span>
+  <span class="avatar lg" data-role="{{.User.Role}}">{{if .User.Avatar}}<img src="{{webLocalUpload .User.Avatar}}" alt="{{.User.Nickname}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .User.Nickname}}{{end}}</span>
   {{/* 身份区（ProfileIdentity.kt:16-46）：昵称一行，下一行是「状态胶囊 + 身份」并排。
        状态 = 状态表情 + 状态文字（有才有），与客房同一形制。 */}}
   <div class="me-identity">
@@ -70,13 +70,14 @@
 {{end}}
 {{/* 帖子区（UserProfileScreen.kt:737-800）：看自己时标题「我的帖子」且
    不带计数、下面给四标签页；看他人时「TA 的帖子」+「N 篇」，无标签页。 */}}
-<div class="section-label">{{if .IsSelf}}我的帖子{{else}}TA 的帖子{{end}}{{if not .IsSelf}} <span class="trailing">{{.PostCount}} 篇</span>{{end}}</div>
+{{/* trailing：他人恒显；自视只有帖子 tab 显（UserProfileScreen.kt:776 tab==0||!isSelf） */}}
+<div class="section-label">{{if .IsSelf}}我的帖子{{else}}TA 的帖子{{end}}{{if or (not .IsSelf) (eq .Tab 0)}} <span class="trailing">{{.PostCount}} 篇</span>{{end}}</div>
 {{if .IsSelf}}
 <div class="pill-tabs user-self-tabs">
-  <a href="/u/{{.User.No}}"{{if eq .Tab 0}} class="on"{{end}}>帖子</a>
-  <a href="/u/{{.User.No}}?tab=1"{{if eq .Tab 1}} class="on"{{end}}>追踪</a>
-  <a href="/u/{{.User.No}}?tab=2"{{if eq .Tab 2}} class="on"{{end}}>喜欢</a>
-  <a href="/u/{{.User.No}}?tab=3"{{if eq .Tab 3}} class="on"{{end}}>收藏</a>
+  <a href="/u/{{.User.No}}"{{if eq .Tab 0}} class="on"{{end}}>发布的帖子</a>
+  <a href="/u/{{.User.No}}?tab=1"{{if eq .Tab 1}} class="on"{{end}}>追踪的帖子</a>
+  <a href="/u/{{.User.No}}?tab=2"{{if eq .Tab 2}} class="on"{{end}}>喜欢的帖子</a>
+  <a href="/u/{{.User.No}}?tab=3"{{if eq .Tab 3}} class="on"{{end}}>收藏的帖子</a>
 </div>
 {{end}}
 {{if not .Posts}}

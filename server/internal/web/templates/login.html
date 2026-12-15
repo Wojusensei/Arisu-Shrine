@@ -5,14 +5,15 @@
   <p class="brand-sub">建造于人间之里外的飘渺存在</p>
   {{/* 最近登录（AuthScreens.kt:308-365）：标题 labelMedium InkMuted 左缩 4、
       下方 10 → 一行头像（54dp + 5dp + 昵称 labelSmall，条目间 18、整排居中）
-      → 行后 18。点一下把邮箱填进表单（网页只有单 cookie 罐，无法免密切换）。 */}}
+      → 行后 18。点一下把邮箱填进表单（免密切换走 /me/accounts 的 swap，
+        这一行只负责回填，与安卓「点头切换/长按删记录」的合并行为对不齐）。 */}}
   {{if .Recent}}
   <div class="recent-login">
     <p class="recent-label">最近登录</p>
     <div class="recent-row">
       {{range .Recent}}
       <button class="recent-item" type="button" data-recent-email="{{.Email}}">
-        <span class="recent-avatar" data-role="{{.Role}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="">{{else}}{{initial .Nickname}}{{end}}</span>
+        <span class="recent-avatar" data-role="{{.Role}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Nickname}}{{end}}</span>
         <span class="recent-name">{{.Nickname}}</span>
       </button>
       {{end}}

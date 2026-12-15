@@ -358,3 +358,24 @@ func (w *Web) webAccountRemove(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
+
+// customPreview 编辑资料「编辑/预览」页签的预览渲染（EditProfileScreen.kt:897-930）。
+// 铁律同安卓：预览与个人主页实况共用同一套管线（mdRender + webParseSafeCss），
+// 不许各写一份慢慢走样；空稿渲染占位句（:923「这一页还空着，写点什么吧。」）；
+// 安全是 CSS 四值（圆角/背景/文字色/字号）经同一白名单解析，随输入实时重画。
+func (w *Web) customPreview(c *gin.Context) {
+	var req struct {
+		Markdown string `json:"markdown"`
+		CSS      string `json:"css"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		w.err(c, http.StatusBadRequest, "参数不合法")
+		return
+	}
+	html := "<p>这一页还空着，写点什么吧。</p>"
+	if strings.TrimSpace(req.Markdown) != "" {
+		html = mdRender(req.Markdown)
+	}
+	style := customAreaStyle(webParseSafeCss(req.CSS))
+	c.JSON(http.StatusOK, gin.H{"html": html, "style": style})
+}

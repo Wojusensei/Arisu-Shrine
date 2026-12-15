@@ -133,7 +133,14 @@
         if (opt.onCancel) { try { opt.onCancel(); } catch (e) {} }
         close(null);
       });
-      overlay.addEventListener("click", function (e) { if (e.target === overlay) close(null); });
+      overlay.addEventListener("click", function (e) {
+        // onDismiss：点遮罩也要办事的场景（草稿恢复弹窗的「继续编辑」，
+        // AuthScreens.kt:495 onDismissRequest = keepDraft）
+        if (e.target === overlay) {
+          if (opt.onDismiss) { try { opt.onDismiss(); } catch (e2) {} }
+          close(null);
+        }
+      });
       q("ok").addEventListener("click", function () {
         if (busy) return;
         var reason = "";
@@ -165,6 +172,28 @@
       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   window.escHTML = esc;
+
+  // 万位缩写，与 Go cnCount 同口径（234569 → 23.5万；≥100万截断整数）。
+  // 曾在奉纳按钮里内联一份 toFixed(1)，与 reload 后的服务端渲染差半字。
+  window.cnCount = function (n) {
+    if (n < 10000) return String(n);
+    var w = n / 10000;
+    var str = w >= 100 ? String(Math.floor(w))
+      : parseFloat(w.toFixed(1)).toString();
+    return str + "万";
+  };
+
+  // 与 icons.html 同源的图标（滚动加载的卡在 JS 里拼装，拿不到 Go 模板函数）
+  window.IC = {
+    pin: '<svg class="ic" viewBox="0 0 24 24"><path d="M19,12.87c0-0.47-0.34-0.85-0.8-0.98C16.93,11.54,16,10.38,16,9V4l1,0 c0.55,0,1-0.45,1-1c0-0.55-0.45-1-1-1H7C6.45,2,6,2.45,6,3c0,0.55,0.45,1,1,1l1,0v5c0,1.38-0.93,2.54-2.2,2.89 C5.34,12.02,5,12.4,5,12.87V13c0,0.55,0.45,1,1,1h4.98L11,21c0,0.55,0.45,1,1,1c0.55,0,1-0.45,1-1l-0.02-7H18c0.55,0,1-0.45,1-1 V12.87z"/></svg>',
+    up: '<svg class="ic" viewBox="0 0 24 24"><path d="M13 19V7.83l4.88 4.88c.39.39 1.03.39 1.42 0 .39-.39.39-1.02 0-1.41l-6.59-6.59c-.39-.39-1.02-.39-1.41 0l-6.6 6.58c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0L11 7.83V19c0 .55.45 1 1 1s1-.45 1-1z"/></svg>',
+    comment: '<svg class="ic" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 14H6l-2 2V5c0-.55.45-1 1-1h14c.55 0 1 .45 1 1v10c0 .55-.45 1-1 1z"/></svg>',
+    star: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 17.27l4.15 2.51c.76.46 1.69-.22 1.49-1.08l-1.1-4.72 3.67-3.18c.67-.58.31-1.68-.57-1.75l-4.83-.41-1.89-4.46c-.34-.81-1.5-.81-1.84 0L9.19 8.63l-4.83.41c-.88.07-1.24 1.17-.57 1.75l3.67 3.18-1.1 4.72c-.2.86.73 1.54 1.49 1.08l4.15-2.5z"/></svg>',
+    person: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v1c0 .55.45 1 1 1h14c.55 0 1-.45 1-1v-1c0-2.66-5.33-4-8-4z"/></svg>'
+  };
+  // 与 model.RoleName 同映射（曾把 wire 值 kannushi 原样当身份标签渲染）
+  window.ROLE_NAMES = { member: "社员", temp_houshi: "临时奉仕", houshi: "奉仕", guuji: "宫司", kannushi: "神主" };
+  window.roleName = function (role) { return window.ROLE_NAMES[role] || role; };
 
   // ── 下拉菜单：锚点元素下方弹出，点外关闭 ─────────────────────
   window.shrineMenu = function (anchor, items) {
@@ -224,9 +253,7 @@
         .then(function (data) {
           var t = el.getAttribute("data-toast");
           if (t) { toast(t); if (el.getAttribute("data-noreload")) return; location.reload(); }
-          else if (el.getAttribute("data-noreload") && el.getAttribute("data-apply")) {
-            window[el.getAttribute("data-apply")](data, el);
-          } else { location.reload(); }
+          else { location.reload(); }
         })
         .catch(function (err) { toast(err.message); el.disabled = false; });
     };
@@ -275,8 +302,8 @@
       btn.innerHTML = show ? EYE_OFF_SVG : EYE_SVG;
     });
   });
-  var EYE_SVG = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>';
-  var EYE_OFF_SVG = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.35 4.38-.97l2.23 2.23 1.42-1.42L4.27 2.86 2 4.27z"/></svg>';
+  var EYE_SVG = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4C7 4 2.73 7.11 1 11.5 2.73 15.89 7 19 12 19s9.27-3.11 11-7.5C21.27 7.11 17 4 12 4zm0 12.5c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>';
+  var EYE_OFF_SVG = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 6.5c2.76 0 5 2.24 5 5 0 .51-.1 1-.24 1.46l3.06 3.06c1.39-1.23 2.49-2.77 3.18-4.53C21.27 7.11 17 4 12 4c-1.27 0-2.49.2-3.64.57l2.17 2.17c.47-.14.96-.24 1.47-.24zM2.71 3.16c-.39.39-.39 1.02 0 1.41l1.97 1.97C3.06 7.83 1.77 9.53 1 11.5 2.73 15.89 7 19 12 19c1.52 0 2.97-.3 4.31-.82l2.72 2.72c.39.39 1.02.39 1.41 0 .39-.39.39-1.02 0-1.41L4.13 3.16c-.39-.39-1.03-.39-1.42 0zM12 16.5c-2.76 0-5-2.24-5-5 0-.77.18-1.5.49-2.14l1.57 1.57c-.03.18-.06.37-.06.57 0 1.66 1.34 3 3 3 .2 0 .38-.03.57-.07L14.14 16c-.65.32-1.37.5-2.14.5zm2.97-5.33c-.15-1.4-1.25-2.49-2.64-2.64l2.64 2.64z"/></svg>';
 
   // 活跃提交钮：表单必填项没填齐就保持浅色禁用态（对齐 ArisuPrimaryButton）
   document.querySelectorAll("form[data-live-submit]").forEach(function (form) {
@@ -374,7 +401,7 @@
   });
 
   // 表情面板「设置」格的工具图标（Material Rounded Handyman 简形：扳手 + 锤）
-  var SET_ICON = '<svg class="ic" viewBox="0 0 24 24"><path d="M21.67 18.17l-5.3-5.3h-.99l-2.54 2.54v.99l5.3 5.3c.39.39 1.02.39 1.41 0l2.12-2.12c.39-.39.39-1.02 0-1.41zM17.34 10.19l1.41-1.41 2.12 2.12c1.17-1.17 1.17-3.07 0-4.24l-3.54-3.54-1.41 1.41V1.71l-.7-.71-3.54 3.54.71.71h2.83l-1.41 1.41 1.06 1.06-2.89 2.89-4.13-4.13V5.06L4.83 2.04 2 4.87 5.03 7.9h1.41l4.13 4.13-.85.85H7.6l-5.3 5.3c-.39.39-.39 1.02 0 1.41l2.12 2.12c.39.39 1.02.39 1.41 0l5.3-5.3v-2.12l5.15-5.15 1.06 1.05z"/></svg>';
+  var SET_ICON = '<svg class="ic" viewBox="0 0 24 24"><path d="M21.67,18.17l-4.72-4.72c-0.48-0.48-0.99-0.59-1.58-0.59l-2.54,2.54c0,0.59,0.11,1.11,0.59,1.58l4.72,4.72 c0.39,0.39,1.02,0.39,1.41,0l2.12-2.12C22.06,19.2,22.06,18.56,21.67,18.17z"/><path d="M16.63,9.49c0.39,0.39,1.02,0.39,1.41,0l0.71-0.71l2.12,2.12c1.17-1.17,1.17-3.07,0-4.24l-2.83-2.83 c-0.39-0.39-1.02-0.39-1.41,0l-0.71,0.71V2c0-0.62-0.76-0.95-1.21-0.5l-2.54,2.54c-0.45,0.45-0.12,1.21,0.5,1.21h2.54l-0.71,0.71 c-0.39,0.39-0.39,1.02,0,1.41l0.35,0.35l-2.89,2.89L7.85,6.48v-1c0-0.27-0.11-0.52-0.29-0.71L5.54,2.74 c-0.39-0.39-1.02-0.39-1.41,0L2.71,4.16c-0.39,0.39-0.39,1.02,0,1.41L4.73,7.6c0.19,0.19,0.44,0.29,0.71,0.29h1l4.13,4.13 l-0.85,0.85H8.42c-0.53,0-1.04,0.21-1.41,0.59l-4.72,4.72c-0.39,0.39-0.39,1.02,0,1.41l2.12,2.12c0.39,0.39,1.02,0.39,1.41,0 l4.72-4.72c0.38-0.38,0.59-0.88,0.59-1.41v-1.29l5.15-5.15L16.63,9.49z"/></svg>';
   // ── 表情/颜文字/贴纸面板（EmojiSheet 三 tab 口径） ────────────
   window.openEmojiSheet = function (insertFn, opts) {
     opts = opts || {};
@@ -412,7 +439,7 @@
             '<span class="add-ic">' + SET_ICON + '</span><span class="add-lb">设置</span></a>';
           // 头部（StickerPanel.kt:78-101）：「自留表情」titleMedium + 弹性 + 「N/上限」
           // labelSmall；4dp → 状态提示（满额换句）；12dp → 网格。
-          var LIMIT = 64;
+          var LIMIT = parseInt(res.limit, 10) || 64;
           var head = '<div class="stk-head"><b>自留表情</b><span class="stk-num">' +
             items.length + '/' + LIMIT + '</span></div>' +
             '<p class="stk-hint">' + (items.length >= LIMIT
@@ -427,7 +454,7 @@
           }
           body.innerHTML = head +
             '<div class="sticker-grid">' + items.map(function (st) {
-            return '<button class="sticker-cell" data-v="' + esc(st.url) + '"><img src="' + esc(st.url) + '" alt="表情" loading="lazy"></button>';
+            return '<button class="sticker-cell" data-v="' + esc("![表情](" + st.url + ")") + '"><img src="' + esc(st.url) + '" alt="表情" loading="lazy"></button>';
           }).join("") + settingsCell + "</div>";
         }).catch(function (e) { body.innerHTML = '<p class="page-end">' + esc(e.message) + "</p>"; });
       }
@@ -715,6 +742,63 @@
   };
 })();
 
+// ══ 草稿箱存储（对齐安卓 DraftStore：user+kind+target 唯一、最多 100 条、正文上限 40000）══
+// 安卓是 filesDir/drafts.json 一个文件，网页对应 localStorage 的一个键；
+// 写入走「先落临时对象再整体回写」，损坏时按空箱处理，不让草稿拖垮页面。
+(function () {
+  var KEY = "arisu:drafts";
+  var MAX = 100, MAX_BODY = 40000;
+
+  function readAll() {
+    try {
+      var list = JSON.parse(localStorage.getItem(KEY) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  function writeAll(list) {
+    try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); } catch (e) {}
+  }
+  function uid() {
+    var el = document.querySelector('[data-role="last-account"]');
+    return (el && el.dataset.email) || "anon";
+  }
+
+  // kind: comment_post | comment_ema | post | ema
+  window.drafts = {
+    list: function () {
+      var u = uid();
+      return readAll().filter(function (d) { return d.userId === u; })
+        .sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+    },
+    get: function (kind, targetId) {
+      var u = uid();
+      return readAll().filter(function (d) {
+        return d.userId === u && d.kind === kind && d.targetId === String(targetId);
+      })[0] || null;
+    },
+    save: function (draft) {
+      // updatedAt 语义同安卓（DraftStore.kt:92-96）：传了 0 才取当前时间
+      var d = Object.assign({ userId: uid() }, draft);
+      if (!d.updatedAt) d.updatedAt = Date.now();
+      d.targetId = String(d.targetId || "new");
+      d.body = String(d.body || "").slice(0, MAX_BODY);
+      var list = readAll().filter(function (x) {
+        return !(x.userId === d.userId && x.kind === d.kind && x.targetId === d.targetId);
+      });
+      list.push(d);
+      list.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+      // 总量封顶 100 条（DraftStore.kt:102 take(MAX_DRAFTS)）——此前常量定义了却没用
+      writeAll(list.slice(0, MAX));
+    },
+    remove: function (kind, targetId) {
+      var u = uid();
+      writeAll(readAll().filter(function (x) {
+        return !(x.userId === u && x.kind === kind && x.targetId === String(targetId));
+      }));
+    },
+  };
+})();
+
 
 // ══ Markdown 工具条（对齐 MarkdownEdit.kt:12-300 的 toggle 语义）══
 // 七个动作都是 toggle：光标/选区已在记号内就剥掉，否则包起来。
@@ -884,37 +968,52 @@ function bindInfiniteList() {
 
   function esc(s) { return window.escHTML(s == null ? "" : s); }
 
+  // 与 cards.html 的 postcard 模板同一套结构/顺序/属性——曾是两份手写，
+  // 滚动加载的卡与首屏卡在 DOM 顺序（桌面端封面侧）、徽标图标、作者行、
+  // 计数图标与收藏数、编号条上全都不一致。
   function cardHTML(it) {
     var badges = "";
-    if (it.pinned) badges += '<span class="meta-badge tint-primary">置顶</span>';
+    if (it.pinned) badges += '<span class="meta-badge tint-primary">' + window.IC.pin + '置顶</span>';
     if (it.essence) badges += '<span class="meta-badge tint-gold">精华</span>';
-    var cover = it.cover
-      ? '<span class="pc-cover"><img src="' + esc(it.cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>'
-      : '<span class="pc-cover"></span>';
+    var cover;
+    if (it.cover) {
+      cover = '<img src="' + esc(it.cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">';
+    } else if (it.avatar) {
+      cover = '<img src="' + esc(it.avatar) + '" alt="' + esc(it.author) + '" loading="lazy" referrerpolicy="no-referrer">';
+    } else {
+      cover = '<span class="pc-silhouette">' + window.IC.person + '</span>';
+    }
     return '<a class="post-card" href="/post/' + esc(it.no) + '">' +
-      cover +
-      '<span class="pc-body">' +
-      (badges ? '<span class="pc-badges">' + badges + '</span>' : "") +
-      '<span class="pc-spring1"></span>' +
-      '<span class="pc-title-clamp"><span class="pc-title">' + esc(it.title) + '</span></span>' +
-      (it.excerpt ? '<span class="pc-excerpt one">' + esc(it.excerpt) + '</span>' : "") +
-      '<span class="pc-spring4"></span>' +
-      '<span class="pc-author"><span class="avatar av22" data-role="' + esc(it.role) + '">' + esc(it.author.charAt(0)) + '</span>' +
-      '<span class="name">' + esc(it.author) + '</span></span>' +
-      '<span class="pc-counts"><span class="icount">顶 ' + it.up + '</span><span class="icount">评论 ' + it.comment + '</span>' +
-      '<span class="pc-time">' + esc(it.time) + '</span></span>' +
-      "</span></a>";
+      '<div class="pc-body">' +
+      (badges ? '<div class="pc-badges">' + badges + '</div>' : "") +
+      '<div class="pc-spring1"></div>' +
+      '<div class="pc-title-clamp"><h3 class="pc-title">' + esc(it.title) + '</h3></div>' +
+      (it.excerpt ? '<p class="pc-excerpt' + (badges ? " one" : "") + '">' + esc(it.excerpt) + '</p>' : "") +
+      '<div class="pc-spring4"></div>' +
+      '<div class="pc-author"><span class="name">' + esc(it.author) + '</span> <span class="role-tag" data-role="' + esc(it.role) + '">' + esc(window.roleName(it.role)) + '</span></div>' +
+      '<div class="pc-counts">' +
+      '<span class="icount' + (it.upped ? " on" : "") + '">' + window.IC.up + it.up + '</span>' +
+      '<span class="icount">' + window.IC.comment + it.comment + '</span>' +
+      '<span class="icount">' + window.IC.star + (it.save || 0) + '</span>' +
+      '<span class="pc-time">' + esc(it.time) + '</span>' +
+      '</div></div>' +
+      '<div class="pc-cover">' + cover + '<div class="pc-no">' + esc(it.no) + '</div></div>' +
+      '</a>';
   }
 
   var kind = holder.dataset.kind || "post";
   var qs = holder.dataset.qs || "";
 
+  // 与 shrine.html 的 ema-card 同构（曾把作者行画成首字符头像、role 原值直出）
   function emaCardHTML(it) {
     var tags = (it.tags || []).map(function (t) {
       return '<span class="tagpill tt-' + esc(t) + '"><i></i>' + esc(t) + "</span>";
     }).join("") || '<span class="tagpill tt-enhance ph" aria-hidden="true"><i></i>enhance</span>';
+    var avatar = it.avatar
+      ? '<img src="' + esc(it.avatar) + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
+      : window.IC.person;
     return '<a class="ema-card" href="/ema/' + it.id + '">' +
-      '<span class="avatar ring" data-role="' + esc(it.role) + '">' + esc(it.author.charAt(0)) + "</span>" +
+      '<span class="avatar ring" data-role="' + esc(it.role) + '">' + avatar + "</span>" +
       '<span class="ec-main">' +
       '<span class="ec-head"><b class="no">#' + it.id + "</b> " +
       '<span class="ec-title">' + esc(it.title) + "</span> " +
@@ -922,9 +1021,9 @@ function bindInfiniteList() {
       '<span class="ec-tags">' + tags + "</span>" +
       '<span class="ec-sum">' + esc(it.excerpt || "") + "</span>" +
       '<span class="ec-foot"><span class="ec-name">' + esc(it.author) + "</span>" +
-      '<span class="role-tag" data-role="' + esc(it.role) + '">' + esc(it.role) + "</span>" +
+      '<span class="role-tag" data-role="' + esc(it.role) + '">' + esc(window.roleName(it.role)) + "</span>" +
       '<span class="ec-time">' + esc(it.time) + "</span>" +
-      '<span class="ec-gap"></span><span class="icount">评论 ' + it.replies + "</span></span>" +
+      '<span class="ec-gap"></span><span class="icount">' + window.IC.comment + it.replies + "</span></span>" +
       "</span></a>";
   }
 
@@ -991,308 +1090,6 @@ function bindInfiniteList() {
     }, { rootMargin: "480px 0px" }).observe(endEl);
   }
 }
-
-// ══ 通用文案（逐字取自安卓源码，避免各处自行措辞）══
-// 加载更多失败：ChatBoardScreen / ShrineBoardScreen / InboxScreen / ReportsScreen 共用
-window.WEB_COPY = {
-  loadMoreFailed: "加载更多失败，点击重试",
-  praying: "少女祈祷中",
-  loadingMore: "少女祈祷中……",   /* ShrineRefreshingHint（States.kt:295-315） */
-  listEnd: "到底了",
-  coverPreview: "封面预览",
-  pendingImages: "待发配图",
-  chooseCover: "选择封面图",
-  editThisImage: "编辑这张图",
-  removeThisImage: "移除这张图",
-  mdHint: "正文支持 Markdown，行文简洁即可。",
-  postCover: "帖子封面",
-  commentImage: "评论附图",
-  pendingCommentImage: "待发送的附图",
-  changeAvatar: "更换头像",
-  activeAvatarOff: "关闭后所有地方将显示固定头像",
-  codeSentNewEmail: "验证码已寄到新邮箱（开发模式见服务器日志）",
-  emptyCollection: "这个收藏夹还没有内容",
-  playFooter: "您的每一秒驻足都会为神社增添香火",
-  drawing: "摇 签 中",
-  gotIt: "知道了",
-  currentRole: "现任",
-  pwdResetDone: "密码已重置，用新密码登录吧",
-  cropHint: "拖动调整位置，双指缩放",
-  cropBadFormat: "识别不出这张图片的格式，请换一张试试",
-};
-
-// ══ 图片裁剪器（ImageEditorOverlay.kt:113-260 + ImageTransform.kt:18-62）══
-// 安卓的发图流程是「选图 → 裁剪器 → 确定后才上传」，网页此前选完直接上传，
-// 用户拿不到取景的机会。这里补齐同一套：
-//   · 取景框按比例（原图/1:1/4:3/16:9，封面锁 16:9）等比嵌进中间，
-//     框内是成图、框外压暗，一圈 1.5dp 白线标边界；
-//   · 单指拖动平移、双指缩放（1.0 ~ 3.0 倍），位移夹在「图始终盖住框」内；
-//   · 「旋转」把位图顺时针转 90°，取景复位；
-//   · 「确定」按取景框把可见区裁出来，长边封顶 1600，PNG 继续 PNG（保透明底），
-//     其余转 JPEG 88（先铺白底，否则 alpha 变黑）。
-// 与安卓唯一的差别是产物不落临时文件，直接回一个 Blob 交给上传。
-(function () {
-  var CROP_MAX_ZOOM = 3;       // ImageTransform.kt:14 CROP_MAX_ZOOM
-  var EDIT_OUT_MAX = 1600;     // ImageEditorOverlay.kt:76
-  var ASPECTS = [["原图", null], ["1:1", 1], ["4:3", 4 / 3], ["16:9", 16 / 9]];
-
-  function coverFit(iw, ih, vw, vh) {
-    return Math.max(vw / iw, vh / ih);      // ImageTransform.kt:61-62
-  }
-  function clampOffset(x, y, iw, ih, scale, vw, vh) {
-    var maxX = Math.max(0, (iw * scale - vw) / 2);
-    var maxY = Math.max(0, (ih * scale - vh) / 2);
-    return { x: Math.min(maxX, Math.max(-maxX, x)), y: Math.min(maxY, Math.max(-maxY, y)) };
-  }
-
-  // rotate90 顺时针转 90°（RotateRight 图标的方向）
-  function rotate90(src) {
-    var cv = document.createElement("canvas");
-    cv.width = src.height; cv.height = src.width;
-    var cx = cv.getContext("2d");
-    cx.translate(cv.width / 2, cv.height / 2);
-    cx.rotate(Math.PI / 2);
-    cx.drawImage(src, -src.width / 2, -src.height / 2);
-    return cv;
-  }
-
-  /**
-   * 打开裁剪器。opts:
-   *   aspect   锁死比例（封面传 16/9），不给换
-   *   onConfirm(blob, ext) 拿到裁好的图
-   *   onCancel()
-   */
-  window.openImageEditor = function (file, opts) {
-    opts = opts || {};
-    var locked = typeof opts.aspect === "number" ? opts.aspect : null;
-    var aspects = locked != null ? [["", locked]] : ASPECTS;
-    // 头像走圆形取景（AvatarCropOverlay.kt:120-190）：方形框 + 圆外压暗、无旋转无比例。
-    // 框取 min(屏宽-64, 320)（:142），产物 640 见方 JPEG（:65-70）。
-    var circle = !!opts.circle;
-    var ROT_SVG = '<svg class="ic" viewBox="0 0 24 24"><path d="M15.55 5.55L11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11a7.9 7.9 0 00-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.91v2.02c.9-.12 1.75-.41 2.53-.85l-1.42-1.42a-.99.99 0 00-1.11.25zm3.89-1.62 1.42 1.42a7.85 7.85 0 001.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.47z"/></svg>';
-
-    var overlay = document.createElement("div");
-    overlay.className = "img-editor";
-    overlay.innerHTML =
-      '<div class="ie-bar">' +
-      '<button class="top-ic back" data-a="cancel" aria-label="取消">' +
-      '<svg class="ic" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>' +
-      "</button>" +
-      "<h1>" + (circle ? "调整头像" : "编辑图片") + "</h1></div>" +
-      '<div class="ie-stage"><div class="ie-frame' + (circle ? " round" : "") + '" data-a="frame"><canvas data-a="canvas"></canvas></div>' +
-      '<p class="ie-msg" data-a="msg" hidden></p></div>' +
-      '<p class="ie-hint">拖动调整位置，双指缩放</p>' +
-      '<div class="ie-tools">' +
-      (circle ? "" :
-      '<button class="ie-rot" data-a="rotate">' + ROT_SVG +
-      "<span>旋转</span></button>") +
-      (circle ? "" :
-      '<div class="ie-aspects">' +
-      aspects.map(function (a, i) {
-        return a[0] ? '<button class="pill' + (i === 0 ? " on" : "") + '" data-a="aspect" data-i="' + i + '">' + a[0] + "</button>" : "";
-      }).join("") +
-      "</div>") + "</div>" +
-      '<div class="ie-actions"><button class="btn" data-a="ok">确定</button></div>';
-    document.body.appendChild(overlay);
-
-    var frame = overlay.querySelector('[data-a="frame"]');
-    var canvas = overlay.querySelector('[data-a="canvas"]');
-    var msgEl = overlay.querySelector('[data-a="msg"]');
-    var okBtn = overlay.querySelector('[data-a="ok"]');
-    var rotBtn = overlay.querySelector('[data-a="rotate"]');
-    var aspectBtns = Array.prototype.slice.call(overlay.querySelectorAll('[data-a="aspect"]'));
-
-    var bmp = null, aspectIdx = 0, busy = false;
-    // 位图以 canvas 承载：旋转后直接换掉内容，尺寸随之变化
-    var state = { zoom: 1, x: 0, y: 0 };
-
-    function resetView() { state.zoom = 1; state.x = 0; state.y = 0; }
-
-    function frameBox() {
-      var stage = overlay.querySelector(".ie-stage");
-      if (circle) {
-        // min(屏宽-64, 320)（AvatarCropOverlay.kt:142）：方阵，居中
-        var side = Math.min(overlay.clientWidth - 64, 320);
-        return { w: Math.round(side), h: Math.round(side) };
-      }
-      var ratio = aspects[aspectIdx][1] == null
-        ? (bmp ? bmp.width / bmp.height : 1)
-        : aspects[aspectIdx][1];
-      var availW = stage.clientWidth - 48;              // 左右 24dp（ImageEditorOverlay.kt:259）
-      var availH = stage.clientHeight;
-      var w = Math.min(availW, availH * ratio);
-      return { w: Math.round(w), h: Math.round(w / ratio) };
-    }
-
-    function draw() {
-      if (!bmp) return;
-      var fb = frameBox();
-      frame.style.width = fb.w + "px";
-      frame.style.height = fb.h + "px";
-      // 画布的 CSS 尺寸 = 框，内部分辨率跟像素密度走，避免发虚
-      var dpr = Math.min(3, window.devicePixelRatio || 1);
-      canvas.style.width = fb.w + "px";
-      canvas.style.height = fb.h + "px";
-      canvas.width = Math.round(fb.w * dpr);
-      canvas.height = Math.round(fb.h * dpr);
-      var cx = canvas.getContext("2d");
-      // 画布按 dpr 放大，绘制仍用 CSS 像素：先整体放大坐标系，否则图只画出一半大
-      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cx.clearRect(0, 0, fb.w, fb.h);
-      var fit = coverFit(bmp.width, bmp.height, fb.w, fb.h);
-      var scale = fit * state.zoom;
-      var dw = bmp.width * scale, dh = bmp.height * scale;
-      var left = (fb.w - dw) / 2 + state.x;
-      var top = (fb.h - dh) / 2 + state.y;
-      cx.imageSmoothingQuality = "high";
-      cx.drawImage(bmp, left, top, dw, dh);
-    }
-
-    function applyDelta(dx, dy, zoomChange) {
-      if (!bmp) return;
-      var fb = frameBox();
-      state.zoom = Math.min(CROP_MAX_ZOOM, Math.max(1, state.zoom * (zoomChange || 1)));
-      var fit = coverFit(bmp.width, bmp.height, fb.w, fb.h);
-      var o = clampOffset(state.x + dx, state.y + dy, bmp.width, bmp.height, fit * state.zoom, fb.w, fb.h);
-      state.x = o.x; state.y = o.y;
-      draw();
-    }
-
-    // 单指拖动 / 双指缩放：对齐 detectTransformGestures（pan + zoomChange）
-    var pointers = {}, lastDist = 0, dragging = false, lastX = 0, lastY = 0;
-    frame.addEventListener("pointerdown", function (e) {
-      if (!bmp) return;
-      frame.setPointerCapture(e.pointerId);
-      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
-      var ids = Object.keys(pointers);
-      if (ids.length === 1) { dragging = true; lastX = e.clientX; lastY = e.clientY; }
-      else { dragging = false; lastDist = 0; }
-    });
-    frame.addEventListener("pointermove", function (e) {
-      if (!bmp || !pointers[e.pointerId]) return;
-      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
-      var ids = Object.keys(pointers);
-      if (ids.length === 1 && dragging) {
-        applyDelta(e.clientX - lastX, e.clientY - lastY, 1);
-        lastX = e.clientX; lastY = e.clientY;
-      } else if (ids.length >= 2) {
-        var a = pointers[ids[0]], b = pointers[ids[1]];
-        var d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (lastDist > 0) applyDelta(0, 0, d / lastDist);
-        lastDist = d;
-      }
-    });
-    function pointerEnd(e) {
-      delete pointers[e.pointerId];
-      if (Object.keys(pointers).length < 2) lastDist = 0;
-      if (Object.keys(pointers).length === 0) dragging = false;
-    }
-    frame.addEventListener("pointerup", pointerEnd);
-    frame.addEventListener("pointercancel", pointerEnd);
-
-    // 滚轮也能缩放：桌面浏览器没有双指
-    frame.addEventListener("wheel", function (e) {
-      if (!bmp) return;
-      e.preventDefault();
-      applyDelta(0, 0, e.deltaY < 0 ? 1.06 : 1 / 1.06);
-    }, { passive: false });
-
-    if (rotBtn) rotBtn.addEventListener("click", function () {
-      if (!bmp || busy) return;
-      bmp = rotate90(bmp);
-      resetView();
-      draw();
-    });
-    aspectBtns.forEach(function (b) {
-      b.addEventListener("click", function () {
-        aspectIdx = parseInt(b.dataset.i, 10);
-        aspectBtns.forEach(function (x) { x.classList.toggle("on", x === b); });
-        resetView();
-        draw();
-      });
-    });
-
-    function close() {
-      overlay.remove();
-    }
-    overlay.querySelector('[data-a="cancel"]').addEventListener("click", function () {
-      close();
-      if (opts.onCancel) opts.onCancel();
-    });
-
-    okBtn.addEventListener("click", function () {
-      if (!bmp || busy) return;
-      var fb = frameBox();
-      var fit = coverFit(bmp.width, bmp.height, fb.w, fb.h);
-      var scale = fit * state.zoom;
-      var srcW = fb.w / scale, srcH = fb.h / scale;
-      if (circle) {
-        // 圆的外接正方形：四个角显示时同样被裁掉，裁方形即所见即所得（AvatarCropOverlay.kt:214-247）
-        var side = Math.max(1, Math.round(srcW));
-        var lx = Math.min(Math.max(0, bmp.width / 2 - (fb.w / 2 + state.x) / scale), Math.max(0, bmp.width - side));
-        var ty = Math.min(Math.max(0, bmp.height / 2 - (fb.h / 2 + state.y) / scale), Math.max(0, bmp.height - side));
-        var sq = document.createElement("canvas");
-        sq.width = 640; sq.height = 640;      // CROP_OUT（AvatarCropOverlay.kt:65）
-        var sqx = sq.getContext("2d");
-        sqx.fillStyle = "#fff"; sqx.fillRect(0, 0, 640, 640);
-        sqx.imageSmoothingQuality = "high";
-        sqx.drawImage(bmp, Math.round(lx), Math.round(ty), side, side, 0, 0, 640, 640);
-        busy = true;
-        okBtn.disabled = true;
-        sq.toBlob(function (blob) {
-          close();
-          if (opts.onConfirm) opts.onConfirm(blob, "jpg");
-        }, "image/jpeg", 0.88);
-        return;
-      }
-      // 取景框左上角对应的原图坐标；夹回图内（ImageEditorOverlay.kt:330-345）
-      var left = Math.min(Math.max(0, bmp.width / 2 - (fb.w / 2 + state.x) / scale), Math.max(0, bmp.width - srcW));
-      var top = Math.min(Math.max(0, bmp.height / 2 - (fb.h / 2 + state.y) / scale), Math.max(0, bmp.height - srcH));
-      var sw = Math.max(1, Math.round(srcW)), sh = Math.max(1, Math.round(srcH));
-      var long = Math.max(sw, sh);
-      var outScale = long > EDIT_OUT_MAX ? EDIT_OUT_MAX / long : 1;
-      var outW = Math.max(1, Math.round(sw * outScale));
-      var outH = Math.max(1, Math.round(sh * outScale));
-      var isPNG = /\.png$/i.test(file.name || "") || file.type === "image/png";
-      var out = document.createElement("canvas");
-      out.width = outW; out.height = outH;
-      var cx = out.getContext("2d");
-      // 带透明通道的图压成 JPEG 会丢 alpha，先铺白底
-      if (!isPNG) { cx.fillStyle = "#fff"; cx.fillRect(0, 0, outW, outH); }
-      cx.imageSmoothingQuality = "high";
-      cx.drawImage(bmp, Math.round(left), Math.round(top), sw, sh, 0, 0, outW, outH);
-      var ext = isPNG ? "png" : "jpg";
-      busy = true;
-      okBtn.disabled = true;
-      out.toBlob(function (blob) {
-        close();
-        if (opts.onConfirm) opts.onConfirm(blob, ext);
-      }, isPNG ? "image/png" : "image/jpeg", 0.88);
-    });
-
-    // 解码：优先 image.decode()（自带 EXIF 方向），失败落提示
-    var url = URL.createObjectURL(file);
-    var probe = new Image();
-    probe.onload = function () {
-      var cv = document.createElement("canvas");
-      cv.width = probe.naturalWidth;
-      cv.height = probe.naturalHeight;
-      cv.getContext("2d").drawImage(probe, 0, 0);
-      bmp = cv;
-      URL.revokeObjectURL(url);
-      okBtn.disabled = false;
-      draw();
-    };
-    probe.onerror = function () {
-      URL.revokeObjectURL(url);
-      frame.hidden = true;
-      msgEl.hidden = false;
-      msgEl.textContent = window.WEB_COPY.cropBadFormat;
-    };
-    okBtn.disabled = true;
-    probe.src = url;
-  };
-})();
 
 // ══ 分享卡片（ShareCard.kt:113-420）：帖子与绘马详情页共用同一套渲染 ══
 (function () {
@@ -1474,7 +1271,7 @@ window.WEB_COPY = {
       if (cancelBtn) cancelBtn.addEventListener("click", function () { window.closeSheets(); });
       overlay.querySelector('[data-role="confirm"]').addEventListener("click", function () {
         if (picked === null) { window.closeSheets(); return; }
-        var nm = overlay.querySelector('[data-cid="' + picked + '"] .name');
+        var nm = overlay.querySelector('[data-cid="' + picked + '"] .col-main b');
         favorite(picked, nm ? nm.textContent.trim() : "");
       });
       var removeBtn = overlay.querySelector('[data-role="remove"]');
@@ -1581,8 +1378,7 @@ window.WEB_COPY = {
         .then(function (r) {
           balance = r.balance_tenths;
           offerTotal = r.offer_total;
-          document.querySelector('[data-role="offer"] b').textContent =
-            (r.offer_total >= 10000 ? (r.offer_total / 10000).toFixed(1).replace(/\.0$/, "") + "万" : r.offer_total);
+          document.querySelector('[data-role="offer"] b').textContent = window.cnCount(r.offer_total);
           // 盖章：大尺入场 → 弹跳落定 -7°，印环扩散；累计额弹一下
           goBtn.textContent = "已奉纳";
           goBtn.classList.remove("busy");
@@ -1669,7 +1465,7 @@ window.WEB_COPY = {
   // 菜单里加「生成分享卡片」
   if (detail.dataset.title) {
     items.push({ label: "生成分享卡片", onClick: function () {
-      var bodyEl2 = document.querySelector(".md.body") || document.querySelector(".post-content");
+      var bodyEl2 = document.querySelector(".post-detail .md.post-body");
       var cv2 = buildShareCard({
         title: detail.dataset.title,
         body: (bodyEl2 ? bodyEl2.innerText : "").replace(/\n{2,}/g, "\n"),
@@ -1772,7 +1568,7 @@ window.WEB_COPY = {
       draftImage = saved.imageUrl || null;
       showImagePreview();
       document.querySelector(".reply-wrap").insertAdjacentHTML("afterbegin",
-        '<div class="notice" style="margin:0 auto 8px;max-width:30rem">已恢复上次未发送的草稿</div>');
+        '<div class="notice" style="margin:0 auto 8px;max-width:30rem">已恢复上次的草稿</div>');
     }
   } catch (e) { /* 损坏按无草稿 */ }
   var saveTimer = null;
@@ -1996,7 +1792,7 @@ window.WEB_COPY = {
     // 生成分享卡片（ShareCard.kt:113-420，与帖子同一套渲染）
     if (detail.dataset.title && window.buildShareCard) {
       items.push({ label: "生成分享卡片", onClick: function () {
-        var bodyEl2 = document.querySelector(".ema-body, .md.body");
+        var bodyEl2 = document.querySelector(".ema-detail .md.post-body");
         var cv2 = window.buildShareCard({
           title: detail.dataset.title,
           body: (bodyEl2 ? bodyEl2.innerText : "").replace(/\n{2,}/g, "\n"),
@@ -2054,14 +1850,29 @@ window.WEB_COPY = {
     if (!text) return;
     sendBtn.disabled = true;
     window.api("POST", "/api/emas/" + emaID + "/replies", { content: text })
-      .then(function () { localStorage.removeItem("ema-reply:" + emaID); location.reload(); })
+      .then(function () { window.drafts.remove("comment_ema", String(emaID)); location.reload(); })
       .catch(function (e) { sendBtn.disabled = false; toast(e.message); });
   });
-  // 回复草稿
-  input.value = localStorage.getItem("ema-reply:" + emaID) || "";
-  sendBtn.disabled = input.value.trim() === "";
+  // 回复草稿：走统一草稿箱（安卓 DraftStore.COMMENT_EMA）。
+  // 曾用裸 key "ema-reply:<id>" 存 localStorage，草稿箱页看不到它。
+  try {
+    var savedEma = window.drafts.get("comment_ema", String(emaID));
+    if (savedEma && savedEma.body) {
+      input.value = savedEma.body;
+      sendBtn.disabled = input.value.trim() === "";
+    }
+  } catch (e) { /* 损坏按无草稿 */ }
+  var emaSaveTimer = null;
   input.addEventListener("input", function () {
-    localStorage.setItem("ema-reply:" + emaID, input.value);
+    clearTimeout(emaSaveTimer);
+    emaSaveTimer = setTimeout(function () {
+      if (!input.value) { window.drafts.remove("comment_ema", String(emaID)); return; }
+      window.drafts.save({
+        kind: "comment_ema", targetId: String(emaID),
+        targetTitle: document.querySelector(".ema-title")?.textContent.trim() || String(emaID),
+        body: input.value,
+      });
+    }, 600);
   });
   function syncHeight(el) {
     el.style.height = "auto";
@@ -2114,7 +1925,7 @@ window.WEB_COPY = {
         body: editing ? "尚未保存的修改不会被保留。" : "尚未发布的内容会留在草稿箱。",
         confirm: "放弃",
         danger: true,
-        cancelText: "继续撰写",
+        cancelText: editing ? "继续编辑" : "继续撰写",
         onConfirm: function () {
           if (!editing) {
             window.drafts.save({ kind: "ema", targetId: "new", title: title.value, body: body.value, tags: tags });
@@ -2141,17 +1952,31 @@ window.WEB_COPY = {
       err.textContent = e.message; err.style.display = "block";
     });
   });
-  // 草稿（新建模式）：走统一草稿箱（DraftStore.EMA）
+  // 草稿（新建模式）：走统一草稿箱（DraftStore.EMA）。
+  // 恢复前先问（NewEmaScreen draftPrompt：「检测到的草稿先不落进表单：
+  // 由用户决定继续写还是从头开始」）——曾静默直接盖，与安卓相悖。
   if (!emaID) {
     try {
       var d = window.drafts.get("ema", "new");
-      if (d) {
-        if (!title.value) title.value = d.title || "";
-        if (!body.value) body.value = d.body || "";
-        tags.push.apply(tags, d.tags || []);
-        tags.forEach(function (t) {
-          var b = form.querySelector('[data-tag="' + t + '"]');
-          if (b) b.classList.add("picked");
+      if (d && (d.title || d.body || (d.tags && d.tags.length))) {
+        function fillEmaDraft() {
+          if (!title.value) title.value = d.title || "";
+          if (!body.value) body.value = d.body || "";
+          (d.tags || []).forEach(function (t) {
+            if (tags.indexOf(t) < 0) tags.push(t);
+            var b = form.querySelector('[data-tag="' + t + '"]');
+            if (b) b.classList.add("picked");
+          });
+          return Promise.resolve();
+        }
+        window.confirmDialog({
+          title: "继续编辑草稿？",
+          body: "上次的草稿还没有发布。",
+          confirm: "继续编辑",
+          cancelText: "重新开始",
+          onCancel: function () { window.drafts.remove("ema", "new"); },
+          onConfirm: fillEmaDraft,
+          onDismiss: fillEmaDraft,   // 点遮罩按「继续编辑」处理
         });
       }
     } catch (e) { /* 忽略 */ }
@@ -2543,9 +2368,11 @@ window.WEB_COPY = {
       cardStyle = style; cardOptions = Object.assign({}, opts);
     }
     function optStreak() {
-      // 连续天数由服务端页面上带下来的数值决定；没有就 0（与卡片一致）
+      // 连续天数由服务端页面上带下来的数值决定；与安卓同口径 coerceAtLeast(1)
+      // （PlayScreen.kt:243 fortuneData 的 streak 永远 ≥1）
       var el = document.querySelector("[data-role='streak-days']");
-      return el ? (parseInt(el.textContent, 10) || 0) : 0;
+      var n = el ? (parseInt(el.textContent, 10) || 0) : 0;
+      return Math.max(1, n);
     }
 
     sheet.querySelector("[data-role='fc-styles']").addEventListener("click", function (e) {
@@ -2619,6 +2446,10 @@ window.WEB_COPY = {
 
   // markdown 工具条（与绘马表单同一套 toggle 逻辑，见 bindMarkdownToolbar）
   bindMarkdownToolbar(form, bodyEl);
+  // 正文里敲 @ 唤起提及选择器（NewPostScreen.kt:677-684，与评论区同款）
+  window.bindMentionTrigger(bodyEl, function (pos) {
+    window.openMentionPicker(bodyEl, pos);
+  });
 
   // 封面上传：选图 → /api/upload → 地址填入
   // 封面（NewPostScreen.kt 封面段）：
@@ -2693,13 +2524,13 @@ window.WEB_COPY = {
       '<p class="sheet-sub">图片先上传到神社，再以 Markdown 插入正文</p></div>' +
       '<div class="img-src-list">' +
       '<button class="img-src" data-role="from-album">' +
-      '<span class="is-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4l2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z"/></svg></span>' +
+      '<span class="is-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-10.6-3.47l1.63 2.18 2.58-3.22c.2-.25.58-.25.78 0l2.96 3.7c.26.33.03.81-.39.81H9c-.41 0-.65-.47-.4-.8l2-2.67c.2-.26.6-.26.8 0zM2 7v13c0 1.1.9 2 2 2h13c.55 0 1-.45 1-1s-.45-1-1-1H5c-.55 0-1-.45-1-1V7c0-.55-.45-1-1-1s-1 .45-1 1z"/></svg></span>' +
       '<span class="is-main"><b>从相册选择</b><span>一次最多挑 9 张，发前还能裁剪旋转</span></span></button>' +
       '<button class="img-src" data-role="from-camera">' +
-      '<span class="is-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4z"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg></span>' +
+      '<span class="is-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M20 4h-3.17l-1.24-1.35c-.37-.41-.91-.65-1.47-.65H9.88c-.56 0-1.1.24-1.48.65L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 13c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg></span>' +
       '<span class="is-main"><b>拍照</b><span>调用相机现拍一张</span></span></button>' +
       '<button class="img-src" data-role="from-sticker">' +
-      '<span class="is-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm0-18c4.41 0 8 3.59 8 8s-3.59 8-8 8-8-3.59-8-8 3.59-8 8-8zm-5 7c.83 0 1.5-.67 1.5-1.5S7.83 8 7 8s-1.5.67-1.5 1.5S6.17 11 7 11zm10-1.5c0 .83-.67 1.5-1.5 1.5s-1.5-.67-1.5-1.5S14.67 8 15.5 8s1.5.67 1.5 1.5zM12 17.5c2.03 0 3.8-1.11 4.75-2.75l-1.73-.87c-.61 1.02-1.71 1.62-3.02 1.62s-2.41-.6-3.02-1.62l-1.73.87c.95 1.64 2.72 2.75 4.75 2.75z"/></svg></span>' +
+      '<span class="is-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M11.99,2C6.47,2,2,6.48,2,12c0,5.52,4.47,10,9.99,10C17.52,22,22,17.52,22,12C22,6.48,17.52,2,11.99,2z M8.5,8 C9.33,8,10,8.67,10,9.5S9.33,11,8.5,11S7,10.33,7,9.5S7.67,8,8.5,8z M16.71,14.72C15.8,16.67,14.04,18,12,18s-3.8-1.33-4.71-3.28 C7.13,14.39,7.37,14,7.74,14h8.52C16.63,14,16.87,14.39,16.71,14.72z M15.5,11c-0.83,0-1.5-0.67-1.5-1.5S14.67,8,15.5,8 S17,8.67,17,9.5S16.33,11,15.5,11z"/></svg></span>' +
       '<span class="is-main"><b>表情包</b><span>从自留表情里挑一张，会动的那种也在</span></span></button>' +
       '</div>'
     );
@@ -2721,28 +2552,143 @@ window.WEB_COPY = {
       }, { stickers: true });
     });
   });
-  // 每张先过裁剪器（NewPostScreen.kt:444-448），取消即跳过这张
-  imgFile.addEventListener("change", function () {
-    Array.prototype.forEach.call(imgFile.files, function (f) {
-      window.openImageEditor(f, { onConfirm: function (blob) { uploadBodyImage(blob); } });
-    });
-    imgFile.value = "";
-  });
-  function uploadBodyImage(f) {
-    imgCounter++;
-    var ph = "![图片](上传中-" + Date.now() + "-" + imgCounter + ")";
-    var s = bodyEl.selectionStart || bodyEl.value.length;
-    var needsNL = s > 0 && bodyEl.value[s - 1] !== "\n";
-    bodyEl.value = bodyEl.value.slice(0, s) + (needsNL ? "\n" : "") + ph + "\n" + bodyEl.value.slice(s);
-    hintEl.textContent = "图片寄送中……"; hintEl.style.display = "block";
-    window.uploadImage(f).then(function (url) {
-      bodyEl.value = bodyEl.value.replace(ph, "![图片](" + url + ")");
+  // 待发配图（NewPostScreen.kt StagedImage/StagedImageRow）：网格一格一张，
+  // 上传中圆环+百分比、失败盖「重试」、完成盖「编辑」（重传原位换地址）、
+  // 右上角小叉移除（连同正文占位符一起撤）。曾只给一行 hint 文案，
+  // 进度/重试/移除/再编辑全没有。
+  var staged = [];   // {id, blob, thumb, ph, snippet, status, progress, removed}
+  var stagedRow = form.querySelector('[data-role="staged-row"]');
+  var STALE_PH = /\n?!\[图片]\(上传中-[^)]*\)\n?/g;
+
+  // 发布前清掉上传途中的占位符（NewPostScreen.kt stripStaleUploads 同规则）
+  function stripStaleUploads(text) {
+    return text.replace(STALE_PH, "").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  function uploadingCount() {
+    return staged.filter(function (it) { return it.status === "uploading"; }).length;
+  }
+  function syncHint() {
+    if (uploadingCount() > 0) {
+      hintEl.textContent = "正在寄送图片……";   // NewPostScreen.kt:634 逐字
+      hintEl.style.display = "block";
+    } else if (!hintEl.dataset.err) {
       hintEl.style.display = "none";
+    }
+  }
+  function stripSnippet(sn) {
+    if (!sn || bodyEl.value.indexOf(sn) < 0) return;
+    var i = bodyEl.value.indexOf(sn);
+    var merged = bodyEl.value.slice(0, i) + bodyEl.value.slice(i + sn.length);
+    bodyEl.value = merged.replace(/\n{3,}/g, "\n\n").trimEnd();
+  }
+  function renderStaged() {
+    if (!stagedRow) return;
+    stagedRow.hidden = !staged.length;
+    stagedRow.innerHTML = staged.map(function (it) {
+      var overlay = "";
+      if (it.status === "error") {
+        overlay = '<button type="button" class="staged-retry" data-a="retry">重试</button>';
+      } else if (it.status === "uploading") {
+        overlay = '<span class="staged-progress"><i class="staged-ring"></i><b>' + Math.round(it.progress * 100) + '%</b></span>';
+      } else if (it.status === "done") {
+        overlay = '<span class="staged-edit">编辑</span>';
+      }
+      return '<span class="staged-cell" data-status="' + it.status + '" data-id="' + it.id + '">' +
+        '<img src="' + it.thumb + '" alt="">' +
+        (overlay ? '<span class="staged-shade">' + overlay + '</span>' : "") +
+        '<button type="button" class="staged-remove" data-a="remove" aria-label="移除这张图"><svg class="ic" viewBox="0 0 24 24"><path d="M18.3 5.71c-.39-.39-1.02-.39-1.41 0L12 10.59 7.11 5.7c-.39-.39-1.02-.39-1.41 0-.39.39-.39 1.02 0 1.41L10.59 12 5.7 16.89c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0L12 13.41l4.89 4.89c.39.39 1.02.39 1.41 0 .39-.39.39-1.02 0-1.41L13.41 12l4.89-4.89c.38-.38.38-1.02 0-1.4z"/></svg></button>' +
+        '</span>';
+    }).join("");
+  }
+  function uploadItem(it) {
+    it.status = "uploading"; it.progress = 0;
+    renderStaged(); syncHint();
+    window.uploadImage(it.blob, function (pv) {
+      it.progress = pv;
+      var pc = stagedRow && stagedRow.querySelector('[data-id="' + it.id + '"] .staged-progress b');
+      if (pc) pc.textContent = Math.round(pv * 100) + "%";
+    }).then(function (url) {
+      it.status = "done";
+      if (it.removed) { renderStaged(); syncHint(); return; }   // 移除后传完不得插回
+      var snippet = "![图片](" + url + ")";
+      var v = bodyEl.value;
+      if (it.snippet && v.indexOf(it.snippet) >= 0) {
+        // 原位换地址（安卓 upload：替换必须带着光标走——textarea 无选区可管，
+        // 直接整值替换即可）
+        bodyEl.value = v.replace(it.snippet, snippet);
+      } else {
+        // 占位符被手动删掉：退化为插到当前光标处（安卓 upload 同口径）
+        var s2 = bodyEl.selectionStart == null ? bodyEl.value.length : bodyEl.selectionStart;
+        bodyEl.value = bodyEl.value.slice(0, s2) + snippet + "\n" + bodyEl.value.slice(s2);
+      }
+      it.snippet = snippet; it.url = url;
+      renderStaged(); syncHint();
     }).catch(function (e) {
-      bodyEl.value = bodyEl.value.replace(ph + "\n", "").replace(ph, "");
-      hintEl.textContent = e.message;
+      // 占位符不能留在正文里：撤掉，网格盖「重试」（安卓 upload catch 同口径）
+      stripSnippet(it.snippet || it.ph);
+      it.snippet = null; it.status = "error";
+      hintEl.dataset.err = "1"; hintEl.textContent = e.message; hintEl.style.display = "block";
+      renderStaged(); syncHint();
     });
   }
+  function stageBlob(blob) {
+    imgCounter++;
+    var it = { id: Date.now() + "-" + imgCounter, blob: blob,
+      thumb: URL.createObjectURL(blob),
+      ph: "![图片](上传中-" + Date.now() + "-" + imgCounter + ")",
+      snippet: null, status: "staged", progress: 0, removed: false };
+    staged.push(it);
+    // 先在光标处放占位符，上传完成原位换成真地址（安卓 stage 同口径）
+    var s = bodyEl.selectionStart == null ? bodyEl.value.length : bodyEl.selectionStart;
+    var needsNL = s > 0 && bodyEl.value[s - 1] !== "\n";
+    bodyEl.value = bodyEl.value.slice(0, s) + (needsNL ? "\n" : "") + it.ph + "\n" + bodyEl.value.slice(s);
+    it.snippet = it.ph;
+    renderStaged();
+    uploadItem(it);
+  }
+  imgFile.addEventListener("change", function () {
+    var files = Array.prototype.slice.call(imgFile.files);
+    imgFile.value = "";
+    if (!files.length) return;
+    // 一次最多挑 9 张（NewPostScreen.kt MAX_PICK，文案与安卓逐字一致）
+    if (files.length > 9) { toast("一次最多挑 9 张"); files = files.slice(0, 9); }
+    files.forEach(function (f) {
+      window.openImageEditor(f, { onConfirm: function (blob) { stageBlob(blob); } });
+    });
+  });
+  if (stagedRow) stagedRow.addEventListener("click", function (e) {
+    var rm = e.target.closest('[data-a="remove"]');
+    if (rm) {
+      var cell2 = rm.closest(".staged-cell");
+      var it2 = staged.filter(function (x) { return String(x.id) === cell2.dataset.id; })[0];
+      if (it2) {
+        it2.removed = true;
+        stripSnippet(it2.snippet || it2.ph);
+        URL.revokeObjectURL(it2.thumb);
+        staged.splice(staged.indexOf(it2), 1);
+        renderStaged(); syncHint();
+      }
+      return;
+    }
+    var rt = e.target.closest('[data-a="retry"]');
+    if (rt) {
+      var cell3 = rt.closest(".staged-cell");
+      var it3 = staged.filter(function (x) { return String(x.id) === cell3.dataset.id; })[0];
+      if (it3) { delete hintEl.dataset.err; uploadItem(it3); }
+      return;
+    }
+    // 已上传的图再编辑：换件重传，正文旧地址原位换掉（安卓 EditTarget.Staged 同口径）
+    var cell = e.target.closest(".staged-cell");
+    if (!cell) return;
+    var it = staged.filter(function (x) { return String(x.id) === cell.dataset.id; })[0];
+    if (!it || it.status !== "done") return;
+    window.openImageEditor(it.blob, { onConfirm: function (blob) {
+      it.blob = blob;
+      URL.revokeObjectURL(it.thumb);
+      it.thumb = URL.createObjectURL(blob);
+      uploadItem(it);
+    } });
+  });
 
   // 放弃撰写/修改确认（NewPostScreen.kt:508-529）：
   // 编辑模式问「放弃修改？」，新建问「放弃撰写？」；说明文案也不同
@@ -2751,10 +2697,17 @@ window.WEB_COPY = {
   (function () {
     var back = document.querySelector('[data-role="back"]');
     if (!back) return;
-    var dirty = false;
-    form.addEventListener("input", function () { dirty = true; });
+    var initial = { title: titleEl.value, intro: introEl.value, body: bodyEl.value,
+      board: board, cover: coverEl.value };
+    // 改帖按改动算：一字未动直接退（NewPostScreen.kt:269-276 的 hasDraft 同口径，
+    // 封面/配图都算稿——曾用 input 事件计数，改回原样也拦、动封面反而不拦）
+    function isDirty() {
+      return titleEl.value !== initial.title || introEl.value !== initial.intro ||
+        bodyEl.value !== initial.body || pickedBoard() !== initial.board ||
+        coverEl.value !== initial.cover || staged.length > 0;
+    }
     back.addEventListener("click", function (e) {
-      if (!dirty) return;                  // 没动过就不拦
+      if (!isDirty()) return;              // 没动过就不拦
       e.preventDefault();
       e.stopImmediatePropagation();
       var editing = !!form.dataset.postId;
@@ -2763,7 +2716,7 @@ window.WEB_COPY = {
         body: editing ? "尚未保存的修改不会被保留。" : "尚未发布的内容会留在草稿箱。",
         confirm: "放弃",
         danger: true,
-        cancelText: "继续编辑",
+        cancelText: editing ? "继续编辑" : "继续撰写",
         onConfirm: function () {
           // 新建时把草稿落一次盘（说明文案承诺「会留在草稿箱」），再退
           if (!editing) {
@@ -2783,10 +2736,14 @@ window.WEB_COPY = {
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
     errEl.style.display = "none";
+    // 有图还在路上不许发布（安卓 canPublish 的 !uploading）；顶栏按钮常开，
+    // 这里拦下即可——寄送中的提示行本来就亮着
+    if (uploadingCount() > 0) return;
     var payload = {
       title: titleEl.value.trim(),
       intro: introEl.value.trim(),
-      body: bodyEl.value,
+      // 进程被杀留下的「上传中」占位符不能流进帖子（安卓 stripStaleUploads 同口径）
+      body: stripStaleUploads(bodyEl.value),
       board: pickedBoard(),
       cover: coverEl.value,
     };
@@ -2811,6 +2768,37 @@ window.WEB_COPY = {
     try {
       var d = window.drafts.get("post", "new");
       if (d && (d.title || d.body || d.intro)) {
+        // 认下草稿：回填 + 同步页签/封面 UI。正文先清掉上传途中的占位符
+        // （暂存件已没了，占位符不能留在稿子里——NewPostScreen.kt keepDraft 同口径）
+        function fillDraft() {
+          if (!titleEl.value) titleEl.value = d.title || "";
+          if (!introEl.value) introEl.value = d.intro || "";
+          if (!bodyEl.value && d.body) bodyEl.value = stripStaleUploads(d.body);
+          // 板块：回填变量之外还要同步页签选中态（NewPostScreen.kt:202 的 board 也是 key）
+          if (d.board) {
+            board = d.board;
+            form.querySelectorAll("[data-board]").forEach(function (b) {
+              b.classList.toggle("on", b.dataset.board === board);
+            });
+          }
+          // 封面：「封面」也是草稿 key 之一（NewPostScreen.kt:202 含 coverUrl）
+          if (d.coverUrl) {
+            var coverEl = form.querySelector('[data-role="cover-url-well"] input');
+            if (coverEl && !coverEl.value) {
+              coverEl.value = d.coverUrl;
+              var thumb = form.querySelector('[data-role="cover-thumb"]');
+              var row = form.querySelector('[data-role="cover-row"]');
+              if (thumb) thumb.src = d.coverUrl;
+              if (row) {
+                var empty = row.querySelector('[data-role="cover-empty"]');
+                var picked = row.querySelector('[data-role="cover-picked"]');
+                if (empty) empty.hidden = true;
+                if (picked) picked.hidden = false;
+              }
+            }
+          }
+          return Promise.resolve();
+        }
         window.confirmDialog({
           title: "继续编辑草稿？",
           body: "上次的草稿还没有发布。",
@@ -2820,35 +2808,8 @@ window.WEB_COPY = {
           onCancel: function () {
             window.drafts.remove("post", "new");
           },
-          onConfirm: function () {
-            if (!titleEl.value) titleEl.value = d.title || "";
-            if (!introEl.value) introEl.value = d.intro || "";
-            if (!bodyEl.value) bodyEl.value = d.body || "";
-            // 板块：回填变量之外还要同步页签选中态（NewPostScreen.kt:202 的 board 也是 key）
-            if (d.board) {
-              board = d.board;
-              form.querySelectorAll("[data-board]").forEach(function (b) {
-                b.classList.toggle("on", b.dataset.board === board);
-              });
-            }
-            // 封面：「封面」也是草稿 key 之一（NewPostScreen.kt:202 含 coverUrl）
-            if (d.coverUrl) {
-              var coverEl = form.querySelector('[data-role="cover-url-well"] input');
-              if (coverEl && !coverEl.value) {
-                coverEl.value = d.coverUrl;
-                var thumb = form.querySelector('[data-role="cover-thumb"]');
-                var row = form.querySelector('[data-role="cover-row"]');
-                if (thumb) thumb.src = d.coverUrl;
-                if (row) {
-                  var empty = row.querySelector('[data-role="cover-empty"]');
-                  var picked = row.querySelector('[data-role="cover-picked"]');
-                  if (empty) empty.hidden = true;
-                  if (picked) picked.hidden = false;
-                }
-              }
-            }
-            return Promise.resolve();
-          },
+          onConfirm: fillDraft,
+          onDismiss: fillDraft,   // 点遮罩按「继续编辑」处理（AuthScreens.kt:495）
         });
       }
     } catch (e) { /* 忽略 */ }
@@ -3072,6 +3033,24 @@ window.WEB_COPY = {
     });
   });
 
+  // 退出登录确认（SettingsScreen.kt:414-440）：文案逐字
+  var logoutBtn = document.querySelector('[data-role="logout"]');
+  if (logoutBtn) logoutBtn.addEventListener("click", function () {
+    window.confirmDialog({
+      title: "退出登录",
+      body: "退出后需要重新登录才能继续发帖与追踪。",
+      confirm: "退出", cancelText: "取消",
+      onConfirm: function () {
+        var f = document.createElement("form");
+        f.method = "post"; f.action = "/logout";
+        f.innerHTML = '<input type="hidden" name="next" value="/login">';
+        document.body.appendChild(f);
+        f.submit();
+        return new Promise(function () {});
+      },
+    });
+  });
+
   // 注销（两段确认）
   var deactBtn = document.querySelector('[data-role="deact1"]');
   if (deactBtn) deactBtn.addEventListener("click", function () {
@@ -3080,7 +3059,8 @@ window.WEB_COPY = {
       confirm: "继续注销", danger: true,
       onConfirm: function () {
         return window.confirmDialog({
-          title: "二次确认", body: "请输入「注销」二字以确认",
+          title: "二次确认",
+          body: "注销后帖子保留，冷静期 24 小时，期间登录即可取消。请输入「注销」二字以确认",
           reasonHint: "注销", confirm: "注销账号", danger: true,
           onConfirm: function (text) {
             if (text !== "注销") throw new Error("请输入「注销」二字以确认");
@@ -3118,13 +3098,55 @@ window.WEB_COPY = {
       if (draft[k]) payload[k] = draft[k];
     });
     if (typeof draft.active_avatar_enabled === "boolean") payload.active_avatar_enabled = draft.active_avatar_enabled;
+    var submitBtn = document.querySelector('[data-role="save-btn"]') || form.querySelector('button[type="submit"]');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "保存中…"; }   // EditProfileScreen.kt:539 保存中禁用
     window.api("PATCH", "/api/me", payload)
       .then(function () { location.href = "/me"; })
       .catch(function (e) {
-        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "保存"; }
+        // 曾引用未声明的 saveBtn 抛 ReferenceError：保存失败完全静默
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "保存"; }
         err.textContent = e.message; err.style.display = "block";
       });
   });
+
+  // ── 自定义区域「编辑/预览」页签（EditProfileScreen.kt:451-459 + CustomPreview:908-930）──
+  // 预览与个人主页实况同一套管线：服务端 mdRender + 安全 CSS 四值（同一白名单），
+  // 随输入实时重画（安卓 state 驱动即所见即所得）；空稿渲染占位句。
+  (function () {
+    var tabs = form.querySelectorAll(".custom-tabs [data-tab]");
+    if (!tabs.length) return;
+    var editPane = form.querySelector('[data-role="custom-edit"]');
+    var prevPane = form.querySelector('[data-role="custom-preview"]');
+    var mdEl = form.querySelector("textarea[name=custom_md]");
+    var cssEl = form.querySelector("textarea[name=custom_css]");
+    var previewOn = false, timer = null;
+    function renderPreview() {
+      window.api("POST", "/api/me/custom-preview", { markdown: mdEl.value, css: cssEl.value })
+        .then(function (r) {
+          prevPane.style.cssText = r.style || "";
+          prevPane.innerHTML = r.html;
+        })
+        .catch(function (e) {
+          prevPane.innerHTML = '<p class="form-error">' + window.escHTML(e.message) + "</p>";
+        });
+    }
+    tabs.forEach(function (b) {
+      b.addEventListener("click", function () {
+        tabs.forEach(function (x) { x.classList.toggle("on", x === b); });
+        previewOn = b.dataset.tab === "preview";
+        editPane.hidden = previewOn;
+        prevPane.hidden = !previewOn;
+        if (previewOn) renderPreview();
+      });
+    });
+    [mdEl, cssEl].forEach(function (el) {
+      el.addEventListener("input", function () {
+        if (!previewOn) return;
+        clearTimeout(timer);
+        timer = setTimeout(renderPreview, 300);
+      });
+    });
+  })();
 
   // ── 未保存退出提醒（EditProfileScreen.kt:145-158）──────────────
   // dirty 不止看文字输入：头像草稿与「启用活跃头像」开关也算（安卓逐项与 meState 比对）。
@@ -3248,18 +3270,20 @@ window.WEB_COPY = {
       '<div class="sheet-head"><span class="sheet-grip"></span><h3>换绑邮箱</h3>' +
       '<p class="sheet-sub">验证码将寄到新邮箱；换绑后请用新邮箱登录。</p></div>' +
       '<div class="form-row"><span class="form-label">新邮箱</span>' +
-      '<div class="well"><input class="field" data-role="new-email" type="email" placeholder="新邮箱地址"></div></div>' +
+      '<div class="well"><input class="field" data-role="new-email" type="email" placeholder="outlook / qq / gmail / 163 等任意邮箱"></div></div>' +
       '<div class="form-row"><span class="form-label">验证码</span>' +
       '<div class="code-row"><div class="well grow"><input class="field" data-role="code" inputmode="numeric" maxlength="6" placeholder="6 位数字"></div>' +
       '<button class="btn-ghost" data-role="send">发送验证码</button></div></div>' +
       '<p class="form-error" data-role="err" style="display:none"></p>' +
+      '<p class="form-hint" data-role="sent" style="display:none">验证码已寄到新邮箱（开发模式见服务器日志）</p>' +
       '<button class="btn btn-full" data-role="ok">确认换绑</button>'
     );
     var sheet = overlay.querySelector(".sheet") || overlay;
     var q = function (r) { return sheet.querySelector('[data-role="' + r + '"]'); };
-    var sendBtn = q("send"), left = 0, timer = null;
+    var sendBtn = q("send"), left = 0, timer = null, sentOnce = false;
     function tick() {
-      if (left <= 0) { sendBtn.disabled = false; sendBtn.textContent = "发送验证码"; return; }
+      // 冷却结束显示「重新发送」（EditProfileScreen.kt:605 rebindCodeSent != null -> 重新发送）
+      if (left <= 0) { sendBtn.disabled = false; sendBtn.textContent = sentOnce ? "重新发送" : "发送验证码"; return; }
       sendBtn.disabled = true; sendBtn.textContent = "重发（" + left + "s）";
       left--; timer = setTimeout(tick, 1000);
     }
@@ -3268,9 +3292,17 @@ window.WEB_COPY = {
       var err = q("err");
       err.style.display = "none";
       if (!em) { err.textContent = "请填写新邮箱"; err.style.display = "block"; return; }
+      // 本地格式校验先行，失败「邮箱格式不正确」（EditProfileScreen.kt:615）
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+        err.textContent = "邮箱格式不正确"; err.style.display = "block"; return;
+      }
       sendBtn.disabled = true;
       window.api("POST", "/api/me/email/change-request", { new_email: em })
-        .then(function () { left = 60; tick(); })
+        .then(function () {
+          sentOnce = true; left = 60; tick();
+          // 寄出提示（EditProfileScreen.kt:638 逐字；dev 模式验证码在服务器日志）
+          sheet.querySelector('[data-role="sent"]').style.display = "block";
+        })
         .catch(function (e) {
           sendBtn.disabled = false;
           err.textContent = e.message; err.style.display = "block";
@@ -3395,7 +3427,7 @@ window.WEB_COPY = {
       window.confirmDialog({
         title: "删除这张表情？",
         body: "只从您的表情夹里拿走，已经发出去的内容不受影响。",
-        confirm: "删除", danger: true,
+        confirm: "删除", danger: true, cancelText: "留着",
         onConfirm: function () {
           return window.api("DELETE", "/api/stickers/" + btn.dataset.id);
         },
@@ -3728,7 +3760,7 @@ function openRoleSheet(userID, nick, current) {
     if (!picked || picked === current) return;
     okBtn.disabled = true;
     window.api("POST", "/api/users/" + userID + "/role", { role: picked })
-      .then(function () { toast("身份已调整"); location.reload(); })
+      .then(function () { toast("身份已调整为「" + window.roleName(picked) + "」"); location.reload(); })
       .catch(function (e) { okBtn.disabled = false; err.textContent = e.message; err.hidden = false; });
   });
 }
@@ -3787,76 +3819,6 @@ function openRoleSheet(userID, nick, current) {
   }
 })();
 
-// ══ 神社祝部 · 绘马筛选弹层（ShrineBoardScreen.kt:575-625）══
-// 顶栏筛选钮 → 底部弹层：状态四枚多选胶囊 + 时间排序两枚，底部「应用筛选」。
-// 状态与排序拼进 URL 重载（服务端渲染，与分类页签同一套状态）。
-(function () {
-  var btn = document.querySelector('[data-role="ema-filter"]');
-  if (!btn) return;
-  // 胶囊文案 = 后端 wire 值本身（EmaState.label：Models.kt:236-241 就是
-  // "open"/"in progress"/"resolved"/"closed"，与绘马卡上的状态 pill 同一套字）
-  var states = [
-    ["open", "open"], ["in_progress", "in progress"], ["resolved", "resolved"], ["closed", "closed"],
-  ];
-  var sorts = [["new", "最新"], ["old", "最旧"]];
-  var cur = (new URLSearchParams(location.search).get("states") || "").split(",").filter(Boolean);
-  var curSort = new URLSearchParams(location.search).get("sort") || "new";
-  var picked = cur.slice();
-  var sort = curSort;
-
-  function render() {
-    var chips = states.map(function (s) {
-      var on = picked.indexOf(s[0]) >= 0;
-      return '<button class="filter-pill st-' + s[0] + (on ? ' on' : '') + '" data-st="' + s[0] + '">' + s[1] + '</button>';
-    }).join("");
-    var sortChips = sorts.map(function (s) {
-      return '<button class="filter-pill sort' + (s[0] === sort ? ' on' : '') + '" data-sort="' + s[0] + '">' + s[1] + '</button>';
-    }).join("");
-    return '<div class="sheet-head"><span class="sheet-grip"></span><h3>筛选绘马</h3>' +
-      '<p class="sheet-sub">按状态筛选，或切换时间排序。</p></div>' +
-      '<div class="section-label">状态</div><div class="filter-pills">' + chips + '</div>' +
-      '<div class="section-label">时间排序</div><div class="filter-pills">' + sortChips + '</div>' +
-      '<button class="btn btn-full" data-role="apply-filter">应用筛选</button>';
-  }
-
-  btn.addEventListener("click", function () {
-    picked = cur.slice();
-    sort = curSort;
-    var overlay = window.shrineSheet(render());
-    // 重绘必须落在 .sheet 里：shrineSheet 把内容包在 <div class="sheet"> 中，
-    // 直接覆写 overlay.innerHTML 会把这层外壳连同底滑样式一起抹掉。
-    var sheet = overlay.querySelector(".sheet") || overlay;
-    function bind() {
-      sheet.querySelectorAll('[data-st]').forEach(function (el) {
-        el.addEventListener("click", function () {
-          var k = el.dataset.st;
-          var i = picked.indexOf(k);
-          if (i >= 0) picked.splice(i, 1);
-          else if (picked.length < 4) picked.push(k);
-          sheet.innerHTML = render();
-          bind();
-        });
-      });
-      sheet.querySelectorAll('[data-sort]').forEach(function (el) {
-        el.addEventListener("click", function () {
-          sort = el.dataset.sort;
-          sheet.innerHTML = render();
-          bind();
-        });
-      });
-      var apply = sheet.querySelector('[data-role="apply-filter"]');
-      if (apply) apply.addEventListener("click", function () {
-        var q = new URLSearchParams(location.search);
-        q.set("tab", "ema");
-        q.delete("page");
-        if (picked.length) q.set("states", picked.join(",")); else q.delete("states");
-        if (sort && sort !== "new") q.set("sort", sort); else q.delete("sort");
-        location.href = "/shrine?" + q.toString();
-      });
-    }
-    bind();
-  });
-})();
 
 // ══ 通知详情：收藏通知开关（NoticeDetailScreen.kt「收藏通知」）══
 (function () {
@@ -4030,7 +3992,7 @@ function openRoleSheet(userID, nick, current) {
     window.confirmDialog({
       title: "数据导出",
       body: "将您的全部帖子生成为一个 Markdown 文件。",
-      confirm: "生成并分享",
+      confirm: "生成并分享", cancelText: "关闭",
       onConfirm: function () {
         // 服务端 /api/me/export 直接回文件，开新窗口交给浏览器下载
         window.open("/api/me/export", "_blank");
@@ -4040,7 +4002,7 @@ function openRoleSheet(userID, nick, current) {
   });
 })();
 
-// ══ 设置页：黑夜模式开关首帧同步 ══// ══ 设置页：黑夜模式开关首帧同步 ══
+// ══ 设置页：黑夜模式开关首帧同步 ══
 // html.dark 是 theme.js 在 <head> 里按 localStorage 决定的，服务端不知道，
 // 所以开关态以 DOM 为准回填，别让它显示成「关」。
 (function () {
@@ -4193,7 +4155,7 @@ window.webTimeText = function (ms) {
     }
     listEl.innerHTML = list.map(function (w) {
       return '<a class="sh-row" href="/search?q=' + encodeURIComponent(w) + '">' +
-        '<svg class="ic" viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>' +
+        '<svg class="ic" viewBox="0 0 24 24"><path d="M17.65 6.35c-1.63-1.63-3.94-2.57-6.48-2.31-3.67.37-6.69 3.35-7.1 7.02C3.52 15.91 7.27 20 12 20c3.19 0 5.93-1.87 7.21-4.56.32-.67-.16-1.44-.9-1.44-.37 0-.72.2-.88.53-1.13 2.43-3.84 3.97-6.8 3.31-2.22-.49-4.01-2.3-4.48-4.52C5.31 9.44 8.26 6 12 6c1.66 0 3.14.69 4.22 1.78l-1.51 1.51c-.63.63-.19 1.71.7 1.71H19c.55 0 1-.45 1-1V6.41c0-.89-1.08-1.34-1.71-.71l-.64.65z"/></svg>' +
         '<span>' + window.escHTML(w) + '</span></a>';
     }).join("");
   }
@@ -4230,9 +4192,17 @@ window.webTimeText = function (ms) {
       if (e.target.closest('[data-role="remove"]')) return;
       if (row.dataset.busy) return;
       row.dataset.busy = "1";
+      // 在途提示（AccountScreens.kt:158「切换中…」）
+      var nameEl = row.querySelector(".name, b");
+      var origText = nameEl ? nameEl.textContent : "";
+      if (nameEl) nameEl.textContent = "切换中…";
       window.api("POST", "/api/me/accounts/" + row.dataset.id + "/swap")
         .then(function (r) { location.href = (r && r.next) || "/me"; })
-        .catch(function (err) { delete row.dataset.busy; window.toast(err.message); });
+        .catch(function (err) {
+          delete row.dataset.busy;
+          if (nameEl) nameEl.textContent = origText;
+          window.toast(err.message);
+        });
     });
   });
 
@@ -4292,63 +4262,6 @@ window.webTimeText = function (ms) {
       .catch(function (e) { window.toast(e.message); })
       .then(function () { sending = false; syncBtn(); });
   });
-})();
-
-// ══ 草稿箱存储（对齐安卓 DraftStore：user+kind+target 唯一、最多 100 条、正文上限 40000）══
-// 安卓是 filesDir/drafts.json 一个文件，网页对应 localStorage 的一个键；
-// 写入走「先落临时对象再整体回写」，损坏时按空箱处理，不让草稿拖垮页面。
-(function () {
-  var KEY = "arisu:drafts";
-  var MAX = 100, MAX_BODY = 40000;
-
-  function readAll() {
-    try {
-      var list = JSON.parse(localStorage.getItem(KEY) || "[]");
-      return Array.isArray(list) ? list : [];
-    } catch (e) { return []; }
-  }
-  function writeAll(list) {
-    try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); } catch (e) {}
-  }
-  function uid() {
-    var el = document.querySelector('[data-role="last-account"]');
-    return (el && el.dataset.email) || "anon";
-  }
-
-  // kind: comment_post | comment_ema | post | ema
-  window.drafts = {
-    list: function () {
-      var u = uid();
-      return readAll().filter(function (d) { return d.userId === u; })
-        .sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
-    },
-    get: function (kind, targetId) {
-      var u = uid();
-      return readAll().filter(function (d) {
-        return d.userId === u && d.kind === kind && d.targetId === String(targetId);
-      })[0] || null;
-    },
-    save: function (draft) {
-      // updatedAt 语义同安卓（DraftStore.kt:92-96）：传了 0 才取当前时间
-      var d = Object.assign({ userId: uid() }, draft);
-      if (!d.updatedAt) d.updatedAt = Date.now();
-      d.targetId = String(d.targetId || "new");
-      d.body = String(d.body || "").slice(0, MAX_BODY);
-      var list = readAll().filter(function (x) {
-        return !(x.userId === d.userId && x.kind === d.kind && x.targetId === d.targetId);
-      });
-      list.push(d);
-      list.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
-      // 总量封顶 100 条（DraftStore.kt:102 take(MAX_DRAFTS)）——此前常量定义了却没用
-      writeAll(list.slice(0, MAX));
-    },
-    remove: function (kind, targetId) {
-      var u = uid();
-      writeAll(readAll().filter(function (x) {
-        return !(x.userId === u && x.kind === kind && x.targetId === String(targetId));
-      }));
-    },
-  };
 })();
 
 // ══ 浏览足迹存储（对齐安卓 HistoryStore：同目标只留最近一次、上限 200）══
@@ -4527,8 +4440,8 @@ window.webTimeText = function (ms) {
     page.innerHTML = list.map(function (d) {
       var isReply = d.kind === "comment_post" || d.kind === "comment_ema";
       var icon = isReply
-        ? '<svg class="ic" viewBox="0 0 24 24"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>'
-        : '<svg class="ic" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+        ? '<svg class="ic" viewBox="0 0 24 24"><path d="M10 9V7.41c0-.89-1.08-1.34-1.71-.71L3.7 11.29c-.39.39-.39 1.02 0 1.41l4.59 4.59c.63.63 1.71.19 1.71-.7V14.9c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>'
+        : '<svg class="ic" viewBox="0 0 24 24"><path d="M3 17.46v3.04c0 .28.22.5.5.5h3.04c.13 0 .26-.05.35-.15L17.81 9.94l-3.75-3.75L3.15 17.1c-.1.1-.15.22-.15.36zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
       return '<div class="draft-row">' +
         '<a class="dr-main" href="' + hrefOf(d) + '">' +
         '<span class="dr-ic">' + icon + '</span>' +
@@ -4538,7 +4451,7 @@ window.webTimeText = function (ms) {
         '<span class="dr-time">' + window.webTimeText(d.updatedAt) + '</span>' +
         '</span></a>' +
         '<button class="dr-del" data-kind="' + d.kind + '" data-target="' + esc(d.targetId) + '" aria-label="删除草稿">' +
-        '<svg class="ic" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>' +
+        '<svg class="ic" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v10zM18 4h-2.5l-.71-.71c-.18-.18-.44-.29-.7-.29H9.91c-.26 0-.52.11-.7.29L8.5 4H6c-.55 0-1 .45-1 1s.45 1 1 1h12c.55 0 1-.45 1-1s-.45-1-1-1z"/></svg>' +
         '</button></div>';
     }).join("");
 
@@ -4698,100 +4611,6 @@ bindInfiniteList();
   } catch (e) { /* 私密模式下不可写，忽略 */ }
 })();
 
-// ══ 二级页返回钮：优先浏览器历史，直进时回主板块 ══
-// 安卓 onBack = navController.popBackStack()（Scaffold.kt:88-98）；网页对应
-// history.back()。但直链打开二级页时没有可退的历史，退回 /b/main。
-(function () {
-  var btn = document.querySelector('[data-role="back"]');
-  if (!btn) return;
-  btn.addEventListener("click", function (e) {
-    if (history.length > 1 && document.referrer) {
-      e.preventDefault();
-      history.back();
-    }
-  });
-})();
-
-// ══ 设置页：阅读字号滑杆（ReadingScale：ReadingScale.kt:19-45 + SettingsScreen.kt:568-740）══
-// 四档 0.9 / 1.0 / 1.15 / 1.3，仅作用于正文（app.css 的 --reading-scale 乘在正文块上）。
-// 拖动跟手、松手吸附；落 localStorage，首帧由 <head> 里的 theme.js 应用，避免闪动。
-(function () {
-  var box = document.querySelector('[data-role="reading-slider"]');
-  if (!box) return;
-  var steps = [0.9, 1, 1.15, 1.3];
-  var thumb = box.querySelector(".rs-thumb");
-  var fill = box.querySelector(".rs-fill");
-  var dots = box.querySelectorAll(".rs-dots i");
-  var labels = box.querySelectorAll(".rs-labels span");
-  var idx = 1;
-  try {
-    var saved = parseFloat(localStorage.getItem("readingScale"));
-    if (saved) {
-      var best = 0;
-      steps.forEach(function (v, i) { if (Math.abs(v - saved) < Math.abs(steps[best] - saved)) best = i; });
-      idx = best;
-    }
-  } catch (e) { /* 私密模式下 localStorage 不可用，按标准档 */ }
-
-  function paint(i) {
-    var pct = i / (steps.length - 1);
-    thumb.style.left = "calc(14px + (100% - 28px) * " + pct + ")";
-    fill.style.width = "calc((100% - 28px) * " + pct + ")";
-    dots.forEach(function (d, k) { d.classList.toggle("on", k <= i); });
-    labels.forEach(function (l, k) { l.classList.toggle("on", k === i); });
-  }
-  function apply(i) {
-    idx = i;
-    paint(i);
-    document.documentElement.style.setProperty("--reading-scale", String(steps[i]));
-    try { localStorage.setItem("readingScale", String(steps[i])); } catch (e) { /* 忽略 */ }
-  }
-  function posToIdx(clientX) {
-    var r = box.getBoundingClientRect();
-    var start = r.left + 14, end = r.right - 14;
-    if (end <= start) return 0;
-    return Math.round(((clientX - start) / (end - start)) * (steps.length - 1));
-  }
-  var dragging = false;
-  function move(e) {
-    if (!dragging) return;
-    var x = e.touches ? e.touches[0].clientX : e.clientX;
-    var i = Math.max(0, Math.min(steps.length - 1, posToIdx(x)));
-    if (i !== idx) apply(i);
-    e.preventDefault();
-  }
-  box.addEventListener("pointerdown", function (e) {
-    dragging = true;
-    apply(Math.max(0, Math.min(steps.length - 1, posToIdx(e.clientX))));
-    box.setPointerCapture && box.setPointerCapture(e.pointerId);
-  });
-  box.addEventListener("pointermove", move);
-  box.addEventListener("pointerup", function () { dragging = false; });
-  box.addEventListener("pointercancel", function () { dragging = false; });
-  apply(idx);
-})();
-
-// ══ 设置页：黑夜模式开关首帧同步 ══
-// html.dark 是 theme.js 在 <head> 里按 localStorage 决定的，服务端不知道，
-// 所以开关态以 DOM 为准回填，别让它显示成「关」。
-(function () {
-  var btn = document.querySelector('[data-role="dark-mode"]');
-  if (!btn) return;
-  var sw = btn.querySelector(".switch");
-  if (sw) sw.classList.toggle("on", document.documentElement.classList.contains("dark"));
-})();
-
-// ══ 最近登录账号写盘（layout 的 [data-role="last-account"]）══
-// 原来靠 layout 里的内联脚本，CSP script-src 'self' 会拦掉；改走这里。
-(function () {
-  var el = document.querySelector('[data-role="last-account"]');
-  if (!el) return;
-  try {
-    localStorage.setItem("lastEmail", el.dataset.email || "");
-    localStorage.setItem("lastNick", el.dataset.nick || "");
-    localStorage.setItem("lastAvatar", el.dataset.avatar || "");
-  } catch (e) { /* 私密模式下不可写，忽略 */ }
-})();
 
 // ══ 绘马筛选面板（/shrine?tab=ema）：原生 <dialog> 开关 ══
 (function () {
@@ -4824,4 +4643,282 @@ bindInfiniteList();
     var pw = document.querySelector('.auth-card input[name="password"]');
     if (pw) pw.focus();
   });
+})();
+
+// ══ 通用文案（逐字取自安卓源码）。b697811 曾整块误删，这里只恢复裁剪器引用的键 ══
+window.WEB_COPY = {
+cropBadFormat: "识别不出这张图片的格式，请换一张试试",
+};
+
+// ══ 图片裁剪器（ImageEditorOverlay.kt:113-260 + ImageTransform.kt:18-62）══
+// 安卓的发图流程是「选图 → 裁剪器 → 确定后才上传」，网页此前选完直接上传，
+// 用户拿不到取景的机会。这里补齐同一套：
+//   · 取景框按比例（原图/1:1/4:3/16:9，封面锁 16:9）等比嵌进中间，
+//     框内是成图、框外压暗，一圈 1.5dp 白线标边界；
+//   · 单指拖动平移、双指缩放（1.0 ~ 4.0 倍），位移夹在「图始终盖住框」内；
+//   · 「旋转」把位图顺时针转 90°，取景复位；
+//   · 「确定」按取景框把可见区裁出来，长边封顶 1600，PNG 继续 PNG（保透明底），
+//     其余转 JPEG 88（先铺白底，否则 alpha 变黑）。
+// 与安卓唯一的差别是产物不落临时文件，直接回一个 Blob 交给上传。
+(function () {
+  var CROP_MAX_ZOOM = 4;       // ImageTransform.kt:9 CROP_MAX_ZOOM（放大上限：再放大只剩马赛克）
+  var EDIT_OUT_MAX = 1600;     // ImageEditorOverlay.kt:72
+  var ASPECTS = [["原图", null], ["1:1", 1], ["4:3", 4 / 3], ["16:9", 16 / 9]];
+
+  function coverFit(iw, ih, vw, vh) {
+    return Math.max(vw / iw, vh / ih);      // ImageTransform.kt:61-62
+  }
+  function clampOffset(x, y, iw, ih, scale, vw, vh) {
+    var maxX = Math.max(0, (iw * scale - vw) / 2);
+    var maxY = Math.max(0, (ih * scale - vh) / 2);
+    return { x: Math.min(maxX, Math.max(-maxX, x)), y: Math.min(maxY, Math.max(-maxY, y)) };
+  }
+
+  // rotate90 顺时针转 90°（RotateRight 图标的方向）
+  function rotate90(src) {
+    var cv = document.createElement("canvas");
+    cv.width = src.height; cv.height = src.width;
+    var cx = cv.getContext("2d");
+    cx.translate(cv.width / 2, cv.height / 2);
+    cx.rotate(Math.PI / 2);
+    cx.drawImage(src, -src.width / 2, -src.height / 2);
+    return cv;
+  }
+
+  /**
+   * 打开裁剪器。opts:
+   *   aspect   锁死比例（封面传 16/9），不给换
+   *   onConfirm(blob, ext) 拿到裁好的图
+   *   onCancel()
+   */
+  window.openImageEditor = function (file, opts) {
+    opts = opts || {};
+    var locked = typeof opts.aspect === "number" ? opts.aspect : null;
+    var aspects = locked != null ? [["", locked]] : ASPECTS;
+    // 头像走圆形取景（AvatarCropOverlay.kt:120-190）：方形框 + 圆外压暗、无旋转无比例。
+    // 框取 min(屏宽-64, 320)（:142），产物 640 见方 JPEG（:65-70）。
+    var circle = !!opts.circle;
+    var ROT_SVG = '<svg class="ic" viewBox="0 0 24 24"><path d="M15.55 5.55L11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11a7.9 7.9 0 00-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.91v2.02c.9-.12 1.75-.41 2.53-.85l-1.42-1.42a-.99.99 0 00-1.11.25zm3.89-1.62 1.42 1.42a7.85 7.85 0 001.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.47z"/></svg>';
+
+    var overlay = document.createElement("div");
+    overlay.className = "img-editor";
+    overlay.innerHTML =
+      '<div class="ie-bar">' +
+      '<button class="top-ic back" data-a="cancel" aria-label="取消">' +
+      '<svg class="ic" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>' +
+      "</button>" +
+      "<h1>" + (circle ? "调整头像" : "编辑图片") + "</h1></div>" +
+      '<div class="ie-stage"><div class="ie-frame' + (circle ? " round" : "") + '" data-a="frame"><canvas data-a="canvas"></canvas></div>' +
+      '<p class="ie-msg" data-a="msg" hidden></p></div>' +
+      '<p class="ie-hint">拖动调整位置，双指缩放</p>' +
+      '<div class="ie-tools">' +
+      (circle ? "" :
+      '<button class="ie-rot" data-a="rotate">' + ROT_SVG +
+      "<span>旋转</span></button>") +
+      (circle ? "" :
+      '<div class="ie-aspects">' +
+      aspects.map(function (a, i) {
+        return a[0] ? '<button class="pill' + (i === 0 ? " on" : "") + '" data-a="aspect" data-i="' + i + '">' + a[0] + "</button>" : "";
+      }).join("") +
+      "</div>") + "</div>" +
+      '<div class="ie-actions"><button class="btn" data-a="ok">确定</button></div>';
+    document.body.appendChild(overlay);
+
+    var frame = overlay.querySelector('[data-a="frame"]');
+    var canvas = overlay.querySelector('[data-a="canvas"]');
+    var msgEl = overlay.querySelector('[data-a="msg"]');
+    var okBtn = overlay.querySelector('[data-a="ok"]');
+    var rotBtn = overlay.querySelector('[data-a="rotate"]');
+    var aspectBtns = Array.prototype.slice.call(overlay.querySelectorAll('[data-a="aspect"]'));
+
+    var bmp = null, aspectIdx = 0, busy = false;
+    // 位图以 canvas 承载：旋转后直接换掉内容，尺寸随之变化
+    var state = { zoom: 1, x: 0, y: 0 };
+
+    function resetView() { state.zoom = 1; state.x = 0; state.y = 0; }
+
+    function frameBox() {
+      var stage = overlay.querySelector(".ie-stage");
+      if (circle) {
+        // min(屏宽-64, 320)（AvatarCropOverlay.kt:142）：方阵，居中
+        var side = Math.min(overlay.clientWidth - 64, 320);
+        return { w: Math.round(side), h: Math.round(side) };
+      }
+      var ratio = aspects[aspectIdx][1] == null
+        ? (bmp ? bmp.width / bmp.height : 1)
+        : aspects[aspectIdx][1];
+      var availW = stage.clientWidth - 48;              // 左右 24dp（ImageEditorOverlay.kt:259）
+      var availH = stage.clientHeight;
+      var w = Math.min(availW, availH * ratio);
+      return { w: Math.round(w), h: Math.round(w / ratio) };
+    }
+
+    function draw() {
+      if (!bmp) return;
+      var fb = frameBox();
+      frame.style.width = fb.w + "px";
+      frame.style.height = fb.h + "px";
+      // 画布的 CSS 尺寸 = 框，内部分辨率跟像素密度走，避免发虚
+      var dpr = Math.min(3, window.devicePixelRatio || 1);
+      canvas.style.width = fb.w + "px";
+      canvas.style.height = fb.h + "px";
+      canvas.width = Math.round(fb.w * dpr);
+      canvas.height = Math.round(fb.h * dpr);
+      var cx = canvas.getContext("2d");
+      // 画布按 dpr 放大，绘制仍用 CSS 像素：先整体放大坐标系，否则图只画出一半大
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx.clearRect(0, 0, fb.w, fb.h);
+      var fit = coverFit(bmp.width, bmp.height, fb.w, fb.h);
+      var scale = fit * state.zoom;
+      var dw = bmp.width * scale, dh = bmp.height * scale;
+      var left = (fb.w - dw) / 2 + state.x;
+      var top = (fb.h - dh) / 2 + state.y;
+      cx.imageSmoothingQuality = "high";
+      cx.drawImage(bmp, left, top, dw, dh);
+    }
+
+    function applyDelta(dx, dy, zoomChange) {
+      if (!bmp) return;
+      var fb = frameBox();
+      state.zoom = Math.min(CROP_MAX_ZOOM, Math.max(1, state.zoom * (zoomChange || 1)));
+      var fit = coverFit(bmp.width, bmp.height, fb.w, fb.h);
+      var o = clampOffset(state.x + dx, state.y + dy, bmp.width, bmp.height, fit * state.zoom, fb.w, fb.h);
+      state.x = o.x; state.y = o.y;
+      draw();
+    }
+
+    // 单指拖动 / 双指缩放：对齐 detectTransformGestures（pan + zoomChange）
+    var pointers = {}, lastDist = 0, dragging = false, lastX = 0, lastY = 0;
+    frame.addEventListener("pointerdown", function (e) {
+      if (!bmp) return;
+      frame.setPointerCapture(e.pointerId);
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length === 1) { dragging = true; lastX = e.clientX; lastY = e.clientY; }
+      else { dragging = false; lastDist = 0; }
+    });
+    frame.addEventListener("pointermove", function (e) {
+      if (!bmp || !pointers[e.pointerId]) return;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length === 1 && dragging) {
+        applyDelta(e.clientX - lastX, e.clientY - lastY, 1);
+        lastX = e.clientX; lastY = e.clientY;
+      } else if (ids.length >= 2) {
+        var a = pointers[ids[0]], b = pointers[ids[1]];
+        var d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (lastDist > 0) applyDelta(0, 0, d / lastDist);
+        lastDist = d;
+      }
+    });
+    function pointerEnd(e) {
+      delete pointers[e.pointerId];
+      if (Object.keys(pointers).length < 2) lastDist = 0;
+      if (Object.keys(pointers).length === 0) dragging = false;
+    }
+    frame.addEventListener("pointerup", pointerEnd);
+    frame.addEventListener("pointercancel", pointerEnd);
+
+    // 滚轮也能缩放：桌面浏览器没有双指
+    frame.addEventListener("wheel", function (e) {
+      if (!bmp) return;
+      e.preventDefault();
+      applyDelta(0, 0, e.deltaY < 0 ? 1.06 : 1 / 1.06);
+    }, { passive: false });
+
+    if (rotBtn) rotBtn.addEventListener("click", function () {
+      if (!bmp || busy) return;
+      bmp = rotate90(bmp);
+      resetView();
+      draw();
+    });
+    aspectBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        aspectIdx = parseInt(b.dataset.i, 10);
+        aspectBtns.forEach(function (x) { x.classList.toggle("on", x === b); });
+        resetView();
+        draw();
+      });
+    });
+
+    function close() {
+      overlay.remove();
+    }
+    overlay.querySelector('[data-a="cancel"]').addEventListener("click", function () {
+      close();
+      if (opts.onCancel) opts.onCancel();
+    });
+
+    okBtn.addEventListener("click", function () {
+      if (!bmp || busy) return;
+      var fb = frameBox();
+      var fit = coverFit(bmp.width, bmp.height, fb.w, fb.h);
+      var scale = fit * state.zoom;
+      var srcW = fb.w / scale, srcH = fb.h / scale;
+      if (circle) {
+        // 圆的外接正方形：四个角显示时同样被裁掉，裁方形即所见即所得（AvatarCropOverlay.kt:214-247）
+        var side = Math.max(1, Math.round(srcW));
+        var lx = Math.min(Math.max(0, bmp.width / 2 - (fb.w / 2 + state.x) / scale), Math.max(0, bmp.width - side));
+        var ty = Math.min(Math.max(0, bmp.height / 2 - (fb.h / 2 + state.y) / scale), Math.max(0, bmp.height - side));
+        var sq = document.createElement("canvas");
+        sq.width = 640; sq.height = 640;      // CROP_OUT（AvatarCropOverlay.kt:65）
+        var sqx = sq.getContext("2d");
+        sqx.fillStyle = "#fff"; sqx.fillRect(0, 0, 640, 640);
+        sqx.imageSmoothingQuality = "high";
+        sqx.drawImage(bmp, Math.round(lx), Math.round(ty), side, side, 0, 0, 640, 640);
+        busy = true;
+        okBtn.disabled = true;
+        sq.toBlob(function (blob) {
+          close();
+          if (opts.onConfirm) opts.onConfirm(blob, "jpg");
+        }, "image/jpeg", 0.88);
+        return;
+      }
+      // 取景框左上角对应的原图坐标；夹回图内（ImageEditorOverlay.kt:330-345）
+      var left = Math.min(Math.max(0, bmp.width / 2 - (fb.w / 2 + state.x) / scale), Math.max(0, bmp.width - srcW));
+      var top = Math.min(Math.max(0, bmp.height / 2 - (fb.h / 2 + state.y) / scale), Math.max(0, bmp.height - srcH));
+      var sw = Math.max(1, Math.round(srcW)), sh = Math.max(1, Math.round(srcH));
+      var long = Math.max(sw, sh);
+      var outScale = long > EDIT_OUT_MAX ? EDIT_OUT_MAX / long : 1;
+      var outW = Math.max(1, Math.round(sw * outScale));
+      var outH = Math.max(1, Math.round(sh * outScale));
+      var isPNG = /\.png$/i.test(file.name || "") || file.type === "image/png";
+      var out = document.createElement("canvas");
+      out.width = outW; out.height = outH;
+      var cx = out.getContext("2d");
+      // 带透明通道的图压成 JPEG 会丢 alpha，先铺白底
+      if (!isPNG) { cx.fillStyle = "#fff"; cx.fillRect(0, 0, outW, outH); }
+      cx.imageSmoothingQuality = "high";
+      cx.drawImage(bmp, Math.round(left), Math.round(top), sw, sh, 0, 0, outW, outH);
+      var ext = isPNG ? "png" : "jpg";
+      busy = true;
+      okBtn.disabled = true;
+      out.toBlob(function (blob) {
+        close();
+        if (opts.onConfirm) opts.onConfirm(blob, ext);
+      }, isPNG ? "image/png" : "image/jpeg", 0.88);
+    });
+
+    // 解码：优先 image.decode()（自带 EXIF 方向），失败落提示
+    var url = URL.createObjectURL(file);
+    var probe = new Image();
+    probe.onload = function () {
+      var cv = document.createElement("canvas");
+      cv.width = probe.naturalWidth;
+      cv.height = probe.naturalHeight;
+      cv.getContext("2d").drawImage(probe, 0, 0);
+      bmp = cv;
+      URL.revokeObjectURL(url);
+      okBtn.disabled = false;
+      draw();
+    };
+    probe.onerror = function () {
+      URL.revokeObjectURL(url);
+      frame.hidden = true;
+      msgEl.hidden = false;
+      msgEl.textContent = window.WEB_COPY.cropBadFormat;
+    };
+    okBtn.disabled = true;
+    probe.src = url;
+  };
 })();

@@ -2,10 +2,10 @@
 {{/* 封面 CoverSection（MyRoomScreen.kt:348-422）：凸面板 284 高、四周留白 18、
      内容居中偏上、右下「编辑资料」胶囊。ToriiWatermark 的鸟居与日轮/雾由 CSS 伪元素承担。 */}}
 <div class="neu-surface me-cover">
-  <span class="avatar lg" data-role="{{.Owner.Role}}">{{if .Owner.Avatar}}<img src="{{webLocalUpload .Owner.Avatar}}" alt="{{.Owner.Nickname}}">{{else}}{{initial .Owner.Nickname}}{{end}}</span>
+  <span class="avatar lg" data-role="{{.Owner.Role}}">{{if .Owner.Avatar}}<img src="{{webLocalUpload .Owner.Avatar}}" alt="{{.Owner.Nickname}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Owner.Nickname}}{{end}}</span>
   <div class="me-identity">
     <span class="name">{{.Owner.Nickname}}</span>
-    {{if .Owner.StatusText}}<span class="pill status">{{.Owner.StatusEmoji}} {{.Owner.StatusText}}</span>{{end}}
+    {{if or .Owner.StatusEmoji .Owner.StatusText}}<span class="pill status">{{.Owner.StatusEmoji}} {{.Owner.StatusText}}</span>{{end}}
     <span class="role-tag" data-role="{{.Owner.Role}}">{{rolename .Owner.Role}}</span>
   </div>
   {{if .Owner.Signature}}<p class="me-sign">{{.Owner.Signature}}</p>{{end}}

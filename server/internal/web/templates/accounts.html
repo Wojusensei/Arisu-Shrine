@@ -10,7 +10,7 @@
        邮箱 labelSmall + 尾部；当前账号给「使用中」胶囊，其余给朱色「移除」；
        点行本身 = 免密切换（安卓同款：整行 clickable，非当前且无在途切换时可用）。 */}}
   <div class="acct-row{{if not $a.Current}} tappable{{end}}" data-role="swap" data-id="{{$a.UserID}}">
-    <span class="avatar av42" data-role="{{$a.Role}}">{{initial $a.Nickname}}</span>
+    <span class="avatar av42" data-role="{{$a.Role}}">{{if $a.Avatar}}<img src="{{$a.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial $a.Nickname}}{{end}}</span>
     <span class="acct-main">
       <span class="acct-name">{{$a.Nickname}}</span>
       <span class="acct-mail">{{$a.Email}}</span>

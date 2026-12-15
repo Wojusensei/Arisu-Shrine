@@ -1,7 +1,9 @@
 package web
 
 import (
+	"bytes"
 	"crypto/rand"
+	"unicode/utf8"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -84,6 +86,7 @@ func (w *Web) webTmpl() *template.Template {
 				return false
 			},
 			"webTime":          webTime,
+			"runes":            func(s string) int { return utf8.RuneCountInString(s) },   // 编辑资料计数器按字符（Go len 对 string 是字节）
 			"webLocalUpload":   webLocalUpload,
 			"deref": func(v *int64) int64 {
 				if v == nil {
@@ -102,6 +105,25 @@ func (w *Web) webTmpl() *template.Template {
 	return webTemplates
 }
 
+// webTruncate 资料组入口行的省略截断（MyRoomScreen.kt:617 truncate(..., 14)：
+// 超长加 …，短值原样）——曾全文直出，一行撑爆入口行
+func webTruncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
+
+// webRefreshTokenOf 登录设备页的「本机」判定依据：SSR 页面导航不带
+// X-Refresh-Token 头（那是 API 客户端的玩法），浏览器能出示的只有 refresh cookie
+func webRefreshTokenOf(c *gin.Context) string {
+	if rt, err := c.Cookie(webRefreshCookie); err == nil {
+		return rt
+	}
+	return ""
+}
+
 // webPageWithUnread 构造带未读数的页面基数据（侧栏角标用）
 func (w *Web) webPageWithUnread(c *gin.Context, p webPage) webPage {
 	if v, ok := c.Get("webUnread"); ok {
@@ -112,11 +134,19 @@ func (w *Web) webPageWithUnread(c *gin.Context, p webPage) webPage {
 	return p
 }
 
+// webRender 先在缓冲里渲染完再落盘：html/template 流式写 ResponseWriter 时，
+// 执行到一半报错（模板引用了不存在的字段之类）头已经发出、状态码还是 200，
+// 用户拿到的是截断页——2026-11-18 生产上「整页只剩 4.4KB」就是这个形态，
+// 而且日志之外毫无征兆。缓冲后错误变成显式 500。
 func (w *Web) webRender(c *gin.Context, status int, name string, data any) {
-	c.Status(status)
-	if err := w.webTmpl().ExecuteTemplate(c.Writer, name, data); err != nil {
+	var buf bytes.Buffer
+	if err := w.webTmpl().ExecuteTemplate(&buf, name, data); err != nil {
 		w.Log.Error("web 模板渲染失败", zap.String("tpl", name), zap.Error(err))
+		c.String(http.StatusInternalServerError,
+			"页面渲染失败，请稍后重试；若持续出现请联系神社。")
+		return
 	}
+	c.Data(status, "text/html; charset=utf-8", buf.Bytes())
 }
 
 // ── 会话：解析 / 透明续签 / cookie 读写 ────────────────────────
@@ -369,24 +399,24 @@ type webPage struct {
 }
 
 // webIconSearch 页头动作图标（ActionsHTML 里内联，省一次模板动态取名）
-const webIconSearch = `<svg class="ic" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>`
+const webIconSearch = `<svg class="ic" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27c1.2-1.4 1.82-3.31 1.48-5.34-.47-2.78-2.79-5-5.59-5.34-4.23-.52-7.79 3.04-7.27 7.27.34 2.8 2.56 5.12 5.34 5.59 2.03.34 3.94-.28 5.34-1.48l.27.28v.79l4.25 4.25c.41.41 1.08.41 1.49 0 .41-.41.41-1.08 0-1.49L15.5 14zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>`
 
 // webIconEdit 发帖入口（编辑笔，对齐 ChatBoardScreen 顶栏「发帖」）
-const webIconEdit = `<svg class="ic" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>`
+const webIconEdit = `<svg class="ic" viewBox="0 0 24 24"><path d="M3 17.46v3.04c0 .28.22.5.5.5h3.04c.13 0 .26-.05.35-.15L17.81 9.94l-3.75-3.75L3.15 17.1c-.1.1-.15.22-.15.36zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>`
 
 // webIconFilter 祝部绘马页顶栏的筛选钮（FilterAlt，ShrineBoardScreen.kt:242）
-const webIconFilter = `<svg class="ic" viewBox="0 0 24 24"><path d="M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39c.51-.66.04-1.61-.79-1.61H5.04c-.83 0-1.3.95-.79 1.61z"/></svg>`
+const webIconFilter = `<svg class="ic" viewBox="0 0 24 24"><path d="M0,0h24 M24,24H0"/><path d="M4.25,5.61C6.57,8.59,10,13,10,13v5c0,1.1,0.9,2,2,2h0c1.1,0,2-0.9,2-2v-5c0,0,3.43-4.41,5.75-7.39 C20.26,4.95,19.79,4,18.95,4H5.04C4.21,4,3.74,4.95,4.25,5.61z"/><path d="M0,0h24v24H0V0z"/></svg>`
 
 // webAppVersion 网页端展示的版本号（与安卓 releases 表里的最新 stable 同源口径）
 const webAppVersion = "v1.1.2.0"
 
 // webIconShare 游会顶栏的分享御签（PlayScreen.kt:386-394；抽中当天才出现）
-const webIconShare = `<svg class="ic" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"/></svg>`
+const webIconShare = `<svg class="ic" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>`
 
 // webIconMail / webIconGear 客房顶栏两枚动作（MyRoomScreen.kt:206-218：社务箱 + 设置）
-const webIconMail = `<svg class="ic" viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>`
+const webIconMail = `<svg class="ic" viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-.4 4.25l-6.54 4.09c-.65.41-1.47.41-2.12 0L4.4 8.25c-.25-.16-.4-.43-.4-.72 0-.67.73-1.07 1.3-.72L12 11l6.7-4.19c.57-.35 1.3.05 1.3.72 0 .29-.15.56-.4.72z"/></svg>`
 
-const webIconGear = `<svg class="ic" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>`
+const webIconGear = `<svg class="ic" viewBox="0 0 24 24"><path d="M19.43 12.98c.04-.32.07-.64.07-.98s-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46c-.12-.22-.39-.3-.61-.22l-2.49 1c-.52-.4-1.08-.73-1.69-.98l-.38-2.65C14.46 2.18 14.25 2 14 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1c-.23-.09-.49 0-.61.22l-2 3.46c-.13.22-.07.49.12.64l2.11 1.65c-.04.32-.07.65-.07.98s.03.66.07.98l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.61-.25 1.17-.59 1.69-.98l2.49 1c.23.09.49 0 .61-.22l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65zM12 15.5c-1.93 0-3.5-1.57-3.5-3.5s1.57-3.5 3.5-3.5 3.5 1.57 3.5 3.5-1.57 3.5-3.5 3.5z"/></svg>`
 
 type loginData struct {
 	webPage
@@ -923,6 +953,8 @@ type boardMoreItem struct {
 	Cover   string `json:"cover"`
 	Up      int64  `json:"up"`
 	Comment int64  `json:"comment"`
+	Save    int64  `json:"save"`
+	Upped   bool   `json:"upped"`
 	Pinned  bool   `json:"pinned"`
 	Essence bool   `json:"essence"`
 	Board   string `json:"board"`
@@ -948,7 +980,7 @@ func (w *Web) webBoardMore(c *gin.Context) {
 			No: cd.No, Title: cd.Title, Excerpt: cd.Excerpt,
 			Author: cd.Author.Nickname, Role: cd.Author.Role, Time: cd.TimeText,
 			Cover: cd.CoverThumb, Avatar: cd.AvatarThumb,
-			Up: cd.UpCount, Comment: cd.CommentCount,
+			Up: cd.UpCount, Comment: cd.CommentCount, Save: cd.SaveCount, Upped: cd.Upped,
 			Pinned: cd.Pinned, Essence: cd.Essence,
 			Board: webBoardLabel(pp.Items[i].Board),
 		})
@@ -1102,8 +1134,9 @@ func webGroupComments(cs []model.Comment, viewerID int64, viewerRank int) []comm
 		var body strings.Builder
 		body.WriteString(mdRender(c.Content))
 		if c.ImageURL != "" && mdSafeURL(c.ImageURL) {
-			// 附图地址同样折同源：库里存的是上传当时的绝对地址
-			body.WriteString(`<img src="` + html.EscapeString(webLocalUpload(c.ImageURL)) + `" alt="评论附图" loading="lazy" referrerpolicy="no-referrer">`)
+			// 附图地址同样折同源：库里存的是上传当时的绝对地址；
+			// 400 缩略与安卓 thumbUrl(url, 400) 同口径（原图直出太重）
+			body.WriteString(`<img src="` + html.EscapeString(webThumb(webLocalUpload(c.ImageURL), 400)) + `" alt="评论附图" loading="lazy" referrerpolicy="no-referrer">`)
 		}
 		out = append(out, commentView{
 			ID:          c.ID,

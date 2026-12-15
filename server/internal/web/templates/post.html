@@ -28,7 +28,7 @@
   </div>
   {{/* 作者行（:1189-1212）：头像 42（ring）+ 12 + 昵称 titleMedium + 6 + 身份 + 3 + 发布于 */}}
   <div class="author-row">
-    <a class="avatar ring av42" data-role="{{.Post.Author.Role}}" href="/u/{{.Post.Author.No}}">{{initial .Post.Author.Nickname}}</a>
+    <a class="avatar ring av42" data-role="{{.Post.Author.Role}}" href="/u/{{.Post.Author.No}}">{{if .Post.Author.Avatar}}<img src="{{.Post.Author.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Post.Author.Nickname}}{{end}}</a>
     <div class="author-col">
       <div class="name">{{.Post.Author.Nickname}} <span class="role-tag" data-role="{{.Post.Author.Role}}">{{rolename .Post.Author.Role}}</span></div>
       <span class="published">发布于 {{.Post.TimeText}}</span>
@@ -46,8 +46,9 @@
   <button class="act" data-role="jump">评论 <b>{{.Post.CommentCount}}</b></button>
 </div>
 
-{{/* 计数统一用服务端 comment_count：拉黑过滤与 500 上限会让 len .Comments 小于真值，
-     顶栏与评论区两处数字不一致（安卓只显示服务端计数字段）。 */}}
+{{/* 计数统一用服务端 comment_count：拉黑过滤与 500 上限会让 len .Comments 小于真值。
+     安卓 11 月改版后评论区标题/结尾改用过滤后的列表长度（PostDetailScreen.kt:659/725），
+     互动条仍是服务端字段（:1309）——网页暂保持全服务端口径，评论超 500 条时两边有差。 */}}
 <div class="section-label">评论 {{.Post.CommentCount}}<span class="trailing">按时间正序</span></div>
 {{if not .Comments}}
 {{template "empty" "没有评论"}}
@@ -55,7 +56,7 @@
 {{range .Comments}}
 <div class="comment{{if .Nested}} nested{{end}}" data-cid="{{.ID}}" data-mine="{{if .Mine}}1{{else}}0{{end}}" data-can-delete="{{if .CanDelete}}1{{else}}0{{end}}" data-author-rank="{{.AuthorRank}}">
   <div class="head">
-    <a class="avatar sm" data-role="{{.Author.Role}}" href="/u/{{.Author.No}}">{{initial .Author.Nickname}}</a>
+    <a class="avatar sm" data-role="{{.Author.Role}}" href="/u/{{.Author.No}}">{{if .Author.Avatar}}<img src="{{.Author.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Author.Nickname}}{{end}}</a>
     <span class="name">{{.Author.Nickname}}</span>
     <span class="role-tag" data-role="{{.Author.Role}}">{{rolename .Author.Role}}</span>
     <span class="time">{{.TimeText}}</span>

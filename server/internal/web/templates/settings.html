@@ -44,9 +44,8 @@
   <hr class="hairline">
   <a class="entry" href="/me/accounts"><span class="lbl">切换账号</span> <span class="sub">本机保存的账号可免密快速切换</span></a>
   <hr class="hairline">
-  <form method="post" action="/logout"><input type="hidden" name="next" value="/login">
-    <button class="entry" type="submit"><span class="lbl">退出登录</span></button>
-  </form>
+  {{/* 退出有确认框（SettingsScreen.kt:414-440），曾裸表单一点就掉登录态 */}}
+  <button class="entry" type="button" data-role="logout"><span class="lbl">退出登录</span></button>
   <hr class="hairline">
   <button class="entry danger" data-role="deact1"><span class="lbl">注销账号</span> <span class="sub">注销后帖子保留，冷静期 24 小时，期间登录即可取消</span></button>
 </div>

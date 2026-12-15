@@ -11,7 +11,7 @@
   {{range .Users}}
   <div class="follow-row">
     <a class="follow-main" href="/u/{{.No}}">
-      <span class="avatar ring av44" data-role="{{.Role}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="">{{else}}{{initial .Nickname}}{{end}}</span>
+      <span class="avatar ring av44" data-role="{{.Role}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Nickname}}{{end}}</span>
       <span class="follow-txt">
         <b>{{.Nickname}}</b>
         {{if .Signature}}<span class="follow-sign">{{.Signature}}</span>{{end}}

@@ -10,7 +10,7 @@
   {{range .Users}}
   <div class="blocks-row">
     <a class="blocks-main" href="/u/{{.No}}">
-      <span class="avatar ring av44" data-role="{{.Role}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="">{{else}}{{initial .Nickname}}{{end}}</span>
+      <span class="avatar ring av44" data-role="{{.Role}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Nickname}}{{end}}</span>
       <span class="blocks-txt">
         <b>{{.Nickname}}</b>
         <span class="role-tag" data-role="{{.Role}}">{{rolename .Role}}</span>

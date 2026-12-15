@@ -22,7 +22,7 @@
   {{end}}
   <hr class="hairline">
   <div class="author-row">
-    <a class="avatar sm" data-role="{{.Ema.Author.Role}}" href="/u/{{.Ema.Author.No}}">{{initial .Ema.Author.Nickname}}</a>
+    <a class="avatar sm" data-role="{{.Ema.Author.Role}}" href="/u/{{.Ema.Author.No}}">{{if .Ema.Author.Avatar}}<img src="{{.Ema.Author.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Ema.Author.Nickname}}{{end}}</a>
     <div class="author-col">
       <div class="name">{{.Ema.Author.Nickname}} <span class="role-tag" data-role="{{.Ema.Author.Role}}">{{rolename .Ema.Author.Role}}</span></div>
       <span class="published">{{.Ema.TimeText}}</span>
@@ -41,7 +41,7 @@
 {{/* 与安卓 EmaReplyRow 同结构（EmaDetailScreen.kt:673-745）：
    Row[头像 30+4×2 | 10 | Column[名字行(名字 + RoleTag + 时间右贴) + 4 + 正文]] */}}
 <div class="ema-reply" data-rid="{{.ID}}" data-mine="{{if .Mine}}1{{else}}0{{end}}" data-can-delete="{{if .CanDelete}}1{{else}}0{{end}}">
-  <a class="avatar sm" data-role="{{.Author.Role}}" href="/u/{{.Author.No}}">{{initial .Author.Nickname}}</a>
+  <a class="avatar sm" data-role="{{.Author.Role}}" href="/u/{{.Author.No}}">{{if .Author.Avatar}}<img src="{{.Author.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Author.Nickname}}{{end}}</a>
   <div class="rp-main">
     <div class="head">
       <span class="name">{{.Author.Nickname}}</span>

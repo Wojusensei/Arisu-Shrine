@@ -246,9 +246,19 @@ func (w *Web) webReportsPage(c *gin.Context) {
 		data.Total = total
 	}
 	// focus：从某条举报通知点进来。队列里找不到它 = 已被他人处理
-	// （ReportsScreen.kt:110-116），明确提示而不是留个空列表
+	// （ReportsScreen.kt:110-116），明确提示而不是留个空列表。
+	// 曾不校验包含性：举报明明还在队列，页面也横着「没有待处理的举报」
 	if focus := c.Query("focus"); focus != "" && data.Notice == "" {
-		data.Notice = "没有待处理的举报"
+		inQueue := false
+		for _, rv := range data.Items {
+			if strconv.FormatInt(rv.Report.ID, 10) == focus {
+				inQueue = true
+				break
+			}
+		}
+		if !inQueue {
+			data.Notice = "没有待处理的举报"
+		}
 	}
 	base := "/reports?"
 	if page > 1 {
@@ -288,7 +298,9 @@ type sessionsData struct {
 
 func (w *Web) webSessionsPage(c *gin.Context) {
 	v := c.MustGet("webUser").(*store.UserRow)
-	rows, err := w.St.Sessions(c.Request.Context(), v.ID, c.GetHeader("X-Refresh-Token"))
+	// 本机判定：SSR 页面导航不带 X-Refresh-Token 头（API 客户端才带），
+	// 浏览器带的是 refresh cookie——曾因此「本机」永不出现、还能把自己下线
+	rows, err := w.St.Sessions(c.Request.Context(), v.ID, webRefreshTokenOf(c))
 	if err != nil {
 		rows = nil
 	}

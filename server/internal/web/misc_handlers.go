@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"arisu/server/internal/model"
 	"arisu/server/internal/store"
@@ -224,7 +225,7 @@ func (w *Web) searchMentionUsers(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"users": []model.UserBrief{}})
 		return
 	}
-	if len(q) > 100 {
+	if utf8.RuneCountInString(q) > 100 {
 		w.bad(c, "关键词太长了")
 		return
 	}
@@ -250,7 +251,7 @@ func (w *Web) search(c *gin.Context) {
 		w.bad(c, "请输入关键词")
 		return
 	}
-	if len(q) > 100 {
+	if utf8.RuneCountInString(q) > 100 {
 		w.bad(c, "关键词太长了")
 		return
 	}

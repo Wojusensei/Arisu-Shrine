@@ -8,13 +8,13 @@
   <div class="section-label">头像</div>
   <div class="entry-card" data-role="avatar-group">
     <button class="avatar-row" type="button" data-role="pick-fixed">
-      <span class="avatar av56" data-role="{{.Role}}">{{if .FixedAvatar}}<img src="{{.FixedAvatar}}" alt="">{{else}}{{initial .Nickname}}{{end}}</span>
+      <span class="avatar av56" data-role="{{.Role}}">{{if .FixedAvatar}}<img src="{{.FixedAvatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Nickname}}{{end}}</span>
       <span class="av-main"><b>固定头像</b><span>点击更换固定头像</span></span>
       <span class="av-arrow">{{template "i-chevron"}}</span>
     </button>
     <hr class="hairline ind88">
     <button class="avatar-row" type="button" data-role="pick-active">
-      <span class="avatar av56" data-role="{{.Role}}">{{if .ActiveAvatar}}<img src="{{.ActiveAvatar}}" alt="">{{else}}{{initial .Nickname}}{{end}}</span>
+      <span class="avatar av56" data-role="{{.Role}}">{{if .ActiveAvatar}}<img src="{{.ActiveAvatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Nickname}}{{end}}</span>
       <span class="av-main"><b>活跃头像</b><span>点击更换活跃头像</span></span>
       <span class="av-arrow">{{template "i-chevron"}}</span>
     </button>
@@ -39,7 +39,7 @@
       <div class="well">
         <textarea class="field" name="signature" maxlength="50" rows="3" placeholder="一句话介绍您自己">{{.Signature}}</textarea>
       </div>
-      <span class="counter" data-role="signature-counter">{{len .Signature}}/50</span>
+      <span class="counter" data-role="signature-counter">{{runes .Signature}}/50</span>
     </div>
 
     {{/* 个人状态（:382-403）：labelLarge「个人状态」→ 9dp → 16 枚 40dp emoji 圆片横滑（间 8dp）
@@ -54,7 +54,7 @@
       <div class="well">
         <input class="field" name="status_text" maxlength="10" value="{{.StatusText}}" placeholder="社员随性填写即可">
       </div>
-      <span class="counter" data-role="status-counter">{{len .StatusText}}/10</span>
+      <span class="counter" data-role="status-counter">{{runes .StatusText}}/10</span>
     </div>
   </div>
 
@@ -69,13 +69,20 @@
     <div class="field-block">
       <span class="form-label">个人博客 URL</span>
       <div class="well">
-        <input class="field" name="blog" value="{{.BlogURL}}" placeholder="https://">
+        <input class="field" name="blog" value="{{.BlogURL}}" maxlength="300" placeholder="https://">
       </div>
     </div>
   </div>
 
   <div class="section-label">自定义区域</div>
   <div class="entry-card">
+    {{/* 编辑/预览页签（EditProfileScreen.kt:451-459）：预览与个人主页实况同一套
+         管线渲染（服务端 mdRender + 安全 CSS 四值），所见即所得 */}}
+    <div class="pill-tabs custom-tabs">
+      <a href="javascript:void(0)" data-tab="edit" class="on">编辑</a>
+      <a href="javascript:void(0)" data-tab="preview">预览</a>
+    </div>
+    <div class="custom-edit" data-role="custom-edit">
     <div class="field-block">
       <span class="form-label">Markdown</span>
       <div class="well">
@@ -89,6 +96,9 @@
       </div>
       <p class="form-hint">仅支持 border-radius / background-color / color / font-size 四个安全属性</p>
     </div>
+    </div>
+    {{/* 预览 = 个人主页自定义区域同一枚面（custom-area 类同一套），JS 随输入实时重画 */}}
+    <div class="neu-surface custom-area" data-role="custom-preview" hidden></div>
   </div>
 
   {{/* 给悬浮保存条让出 96dp（:514-515） */}}

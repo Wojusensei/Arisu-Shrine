@@ -11,10 +11,10 @@
      rare 档（生僻字）绝不 preload，见 app.css 分档说明。 */}}
 <link rel="preload" href="/app-assets/fonts/noto-serif-400-common.woff?v=2" as="font" type="font/woff" crossorigin>
 <script src="/app-assets/theme.js?v=2"></script>
-<link rel="stylesheet" href="/app-assets/app.css?v=397">
+<link rel="stylesheet" href="/app-assets/app.css?v=405">
 {{/* 御签卡二维码：只在游会页需要，且要在 app.js 之前就绪（卡面同步绘制） */}}
 {{if eq .Page "play"}}<script src="/app-assets/qr.js?v=1"></script>{{end}}
-<script src="/app-assets/app.js?v=113" defer></script>
+<script src="/app-assets/app.js?v=124" defer></script>
 </head>
 <body data-page="{{.Page}}" class="{{.AuthClass}}">
 {{if .Auth}}
@@ -51,7 +51,7 @@
   {{/* 侧栏底部用户卡：头像 + 昵称同排（头像点击进我的客房），右侧退出登录 */}}
   <div class="side-user">
     <a class="su-id" href="/me" aria-label="我的客房">
-      <span class="avatar sm su-avatar" data-role="{{.Me.Role}}">{{if .Me.DisplayAvatar}}<img src="{{webLocalUpload .Me.DisplayAvatar}}" alt="{{.Me.Nickname}}">{{else}}{{initial .Me.Nickname}}{{end}}</span>
+      <span class="avatar sm su-avatar" data-role="{{.Me.Role}}">{{if .Me.DisplayAvatar}}<img src="{{webLocalUpload .Me.DisplayAvatar}}" alt="{{.Me.Nickname}}" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Me.Nickname}}{{end}}</span>
       <b>{{.Me.Nickname}}</b>
     </a>
     <form method="post" action="/logout"><input type="hidden" name="next" value="/login"><button class="btn-ghost" type="submit">退出登录</button></form>

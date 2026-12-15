@@ -38,7 +38,7 @@
       </div>
     </div>
     <div class="well" data-role="cover-url-well" hidden>
-      <input class="field" name="cover_url" value="{{.CoverURL}}" placeholder="封面图片地址">
+      <input class="field" name="cover_url" maxlength="300" value="{{.CoverURL}}" placeholder="封面图片地址">
     </div>
     <input type="file" accept="image/jpeg,image/png,image/webp" data-role="coverfile" hidden>
   </div>
@@ -56,6 +56,9 @@
     <button type="button" data-role="pickimg">{{template "i-image"}}<span>图片</span></button>
     <button type="button" data-md="link">{{template "i-link"}}<span>链接</span></button>
   </div>
+  {{/* 待发配图网格（StagedImageRow）：一格一张，上传中圆环+百分比、失败「重试」、
+       完成盖「编辑」、右上角小叉移除；JS 渲染 */}}
+  <div class="staged-row" data-role="staged-row" hidden></div>
   <div class="well md-well">
     <textarea class="field md-field" name="body" required maxlength="32000" rows="12" placeholder="写点什么……
 
@@ -70,7 +73,8 @@
     <a href="javascript:void(0)" data-board="gensokyo"{{if eq .Board "gensokyo"}} class="on"{{end}}><b>幻想乡闻</b><span class="bar"></span></a>
     <a href="javascript:void(0)" data-board="dev"{{if eq .Board "dev"}} class="on"{{end}}><b>/dev.</b><span class="bar"></span></a>
   </div>
-  <p class="form-hint">发布后的帖子将自动获得编号，如 arisu_000001</p>
+  {{/* 编号是发布时才分配的，编辑时安卓整行不建（NewPostScreen.kt:703-709） */}}
+  {{if not .ID}}<p class="form-hint">发布后的帖子将自动获得编号，如 arisu_000001</p>{{end}}
 
   <p class="form-error" data-role="err" style="display:none"></p>
   {{/* 发布/保存是顶栏动作（handler 的 page.Actions），这里留隐藏提交钮给回车与脚本 */}}

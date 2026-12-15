@@ -18,6 +18,9 @@
    + titleMedium「 / 100」→ 10dp → 档位 SoftPill → 12dp → 说明 labelSmall → 14dp →
    发丝线 → 2dp → 两出口（分享 / 保存），中间 1dp 竖线。 */}}
 <div class="neu-surface luck-card">
+  {{/* 御签卡的连续求签天数（安卓 fortuneData streak.coerceAtLeast(1)）：
+       服务端算好藏在这里，buildFortuneCard 经 optStreak() 读走 */}}
+  <span hidden data-role="streak-days">{{.Streak}}</span>
   <p class="luck-label">今日幸运值</p>
   <p class="luck-num">{{.Luck}}<small> / 100</small></p>
   <span class="pill band" data-band="{{.Band}}">{{.Band}}</span>
@@ -85,5 +88,7 @@
 <div class="section-label play-gap">全端总在线时长 <span class="trailing">开站至今累计</span></div>
 <div class="neu-surface total-card">
   <p>神社的灯火，已亮了 <b>{{.TotalDays}}</b> 天 <b>{{.TotalHours}}</b> 小时 <b>{{.TotalMins}}</b> 分</p>
+  {{/* 脚注 10dp 下方 labelSmall InkMuted 居中（PlayScreen.kt:748-755） */}}
+  <p class="total-foot">您的每一秒驻足都会为神社增添香火</p>
 </div>
 {{template "bottom" .}}

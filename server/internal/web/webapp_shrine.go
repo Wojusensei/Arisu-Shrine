@@ -356,6 +356,7 @@ type emaMoreItem struct {
 	Excerpt string   `json:"excerpt"`
 	Author  string   `json:"author"`
 	Role    string   `json:"role"`
+	Avatar  string   `json:"avatar"`
 	Time    string   `json:"time"`
 	Replies int64    `json:"replies"`
 }
@@ -387,8 +388,9 @@ func (w *Web) webShrineMore(c *gin.Context) {
 		e := pp.Items[i]
 		items = append(items, emaMoreItem{
 			ID: e.ID, Title: e.Title, State: e.State,
-			StateCN: webEmaStateLabel(e.State), Tags: e.Tags,
+			StateCN: webEmaStateLabel(e.State), Tags: webKnownTags(e.Tags),
 			Excerpt: mdPlain(e.Body, true), Author: e.Author.Nickname, Role: e.Author.Role,
+			Avatar: webLocalUpload(e.Author.Avatar),
 			Time: webTime(e.CreatedAt), Replies: e.ReplyCount,
 		})
 	}

@@ -53,14 +53,15 @@
   <div class="exact-badge"><span class="pill accent">编号精确匹配</span></div>
   {{end}}
   <a class="user-row" href="/u/{{.No}}">
-    <span class="avatar sm" data-role="{{.Role}}">{{initial .Nickname}}</span>
+    <span class="avatar sm" data-role="{{.Role}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Nickname}}{{end}}</span>
     <span class="name">{{.Nickname}}</span>
+    <span class="role-tag" data-role="{{.Role}}">{{rolename .Role}}</span>{{/* SearchScreen.kt:514 社员行带 RoleTag */}}
     <span class="mono">{{.No}}</span>
   </a>
   {{end}}
   {{end}}
   {{if and (not .Posts) (not .Users)}}
-  <p class="page-end">没有搜索结果</p>
+  {{template "empty" "没有搜索结果"}}
   {{end}}
 {{end}}
 {{template "bottom" .}}

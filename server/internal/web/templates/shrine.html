@@ -47,7 +47,7 @@
     </div>
   </form>
 </dialog>
-<div class="filter-bar"><button type="button" class="fb-open" data-open-filter>筛选</button></div>
+<div class="filter-entry"><button type="button" class="fb-open" data-open-filter>筛选</button></div>
 <div class="tabs-u compact">
   <a href="{{.FilterURL ""}}"{{if eq .Tag ""}} class="on"{{end}}><b>全部</b><span class="bar"></span></a>
   {{range .AllTags}}<a href="{{$.FilterURL .}}"{{if eq $.Tag .}} class="on"{{end}}><b>{{.}}</b><span class="bar"></span></a>{{end}}
@@ -64,7 +64,7 @@
 <div class="ema-list">
 {{range .Emas}}
 <a class="ema-card" href="/ema/{{.ID}}">
-  <span class="avatar ring" data-role="{{.Author.Role}}">{{initial .Author.Nickname}}</span>
+  <span class="avatar ring" data-role="{{.Author.Role}}">{{if .Author.Avatar}}<img src="{{.Author.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Author.Nickname}}{{end}}</span>
   <span class="ec-main">
     <span class="ec-head"><b class="no">#{{.ID}}</b> <span class="ec-title">{{.Title}}</span> <span class="stpill t-{{.State}}">{{webEmaStateLabel .State}}</span></span>
     {{/* 标签行恒渲染（Cards.kt:361-374）：无（可识别）标签时放一枚隐形胶囊占位，卡高才齐 */}}
@@ -130,7 +130,7 @@
   {{range $i, $m := .Members}}
   {{if $i}}<hr class="hairline">{{end}}
   <a class="staff-row" href="/u/{{.No}}">
-    <span class="avatar ring av38" data-role="{{.Role}}">{{initial .Nickname}}</span>
+    <span class="avatar ring av38" data-role="{{.Role}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Nickname}}{{end}}</span>
     <span class="sr-main">
       <span class="name">{{.Nickname}}</span>
       {{if .Signature}}<span class="sr-sig">{{.Signature}}</span>{{end}}

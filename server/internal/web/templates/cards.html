@@ -27,7 +27,7 @@
      → 昵称（首位 titleSmall，其余 bodyMedium）→ 档位胶囊 → 分数 → 台阶底座 */}}
 {{define "podiumslot"}}<div class="podium-cell{{if eq .Rank 1}} first{{end}}">
   <span class="rank-seal{{if eq .Rank 1}} filled{{end}}">{{.Rank}}</span>
-  <span class="avatar ring {{if eq .Rank 1}}av52{{else}}av42{{end}}" data-role="{{.Role}}">{{initial .Nickname}}</span>
+  <span class="avatar ring {{if eq .Rank 1}}av52{{else}}av42{{end}}" data-role="{{.Role}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initial .Nickname}}{{end}}{{if .IsMe}}<span class="pod-me">我</span>{{end}}</span>
   <span class="pod-nm" data-role="{{.Role}}">{{.Nickname}}</span>
   <span class="pill band">{{.Band}}</span>
   <span class="pod-score">{{.Luck}}</span>

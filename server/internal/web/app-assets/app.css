@@ -1769,15 +1769,13 @@ body:not(:has(.bottom-nav)) .scroll-top-orb { bottom: 24px; }
 .auth-card .form-row:first-child { margin-top: 0; }
 .auth-card .form-row:last-child { margin-bottom: 0; }
 
-/* 忘记密码行：安卓整块 48 高（496.8..544.8），与密码框之间不留额外间距，
-   之后到「登录」按钮 40.3。 */
-.auth-forgot { text-align: right; margin-top: 0; }
+/* 忘记密码行：密码框下方独立一行、右对齐（AuthScreens.kt:396-409），
+   文本 11/15、热区 h6/v4 = 23；与登录按钮之间 Spacer(16) 由按钮外边距承担。 */
+.auth-forgot { text-align: right; margin-top: 6px; }
 .auth-forgot a {
   color: var(--ink-muted); font-size: 11px; line-height: 15px;
-  /* 热区 h6/v4 = 15 + 8 = 23；安卓实测 48（Material3 最小触摸区，行高 48），
-     文字在其中居中。 */
   display: inline-flex; align-items: center; justify-content: center;
-  min-height: 48px; padding: 0 6px; border-radius: 6px;
+  padding: 4px 6px; border-radius: 6px;
 }
 .auth-links { position: relative; z-index: 1; text-align: center; font-size: 14.5px; color: var(--ink-muted); margin: 20px 0 0; }  /* bodySmall */
 .auth-links a { font-weight: 600; }
@@ -1879,8 +1877,7 @@ body:not(:has(.bottom-nav)) .scroll-top-orb { bottom: 24px; }
 /* 标题 headlineSmall 22sp Bold（PostDetailScreen.kt:1139-1144） */
 .post-title { margin: 9px 0 0; color: var(--ink-title); font-size: 22px; font-weight: 700; line-height: 32px; letter-spacing: 0.3px; }
 .post-intro { margin: 8px 0 6px; color: var(--ink-muted); font-size: 14.5px; line-height: 24px; }  /* bodyMedium；标题后 8dp、编号前 6dp */
-.meta-row { color: var(--ink-faint); font-size: 12.5px; line-height: 17px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }  /* labelMedium */
-.meta-row .no { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-muted); font-size: 10.5px; }  /* CodeLabel */
+/* .meta-row 的基础样式由文末 PIXEL-ALIGN 段全量覆盖（唯一消费者 post.html），旧基块已删 */
 
 .author-row { display: flex; align-items: center; gap: 12px; margin: 17px 0 0; }
 /* 头像用 .avatar.ring.av42（42 + 环 8 = 50dp 盒），别再单独压宽度 */
@@ -2017,7 +2014,7 @@ body:not(:has(.bottom-nav)) .reply-wrap {
 /* ── 11. 弹层与 JS 注入容器 ──────────────────────────────────── */
 
 .dialog-overlay {
-  position: fixed; inset: 0; z-index: 50;
+  position: fixed; inset: 0; z-index: 58;
   background: var(--scrim);
   display: flex; align-items: center; justify-content: center; padding: 24px;
   animation: fade-in 160ms ease-out;
@@ -2051,7 +2048,7 @@ body:not(:has(.bottom-nav)) .reply-wrap {
   position: fixed; left: 50%;
   bottom: calc(84px + var(--kb, 0px));
   transform: translateX(-50%) translateY(8px);
-  z-index: 70; max-width: 84vw;
+  z-index: 95; max-width: 84vw;   /* 压过看图 80 / 裁剪 90：看图期间 toast 也要可见 */
   /* inverseSurface = InkTitle / inverseOnSurface = Paper（Theme.kt:48-49）；
      两 tokens 在暗色下自身反转，所以不需要额外的 html.dark 覆盖 */
   background: var(--ink-title); color: var(--paper);
@@ -2433,7 +2430,6 @@ body:not(:has(.bottom-nav)) .reply-wrap {
 }
 .md h1::before { height: calc(24.2px * var(--post-reading, 1)); }   /* 22 × 1.1 */
 .md h2::before { height: calc(19.8px * var(--post-reading, 1)); }   /* 18 × 1.1 */
-.md h4, .md h5, .md h6 { font-size: 15px; }
 .md p { margin: 10px 0; }
 .md a { border-bottom: 1px solid color-mix(in srgb, var(--vermilion) 35%, transparent); }
 .md img { max-width: 100%; border-radius: 12px; display: block; margin: 12px auto; }
@@ -2580,6 +2576,43 @@ body[data-page="post"] #f-post > .well:nth-of-type(2) { min-height: 48px; box-si
 body[data-page="post"] .md-note {
   margin: 0 0 9px 3px; color: var(--ink-muted); font-size: 11px; line-height: 15px;
 }
+
+/* ── 待发配图网格（StagedImageRow，NewPostScreen.kt:806-868）──
+   76dp 一格、圆角 12、横向排列 gap 10；上传中压黑 30% + 白字百分比，
+   失败压黑 45% + 朱底白字「重试」，完成左下「编辑」章，右上角 20dp 小叉。 */
+.staged-row { display: flex; gap: 10px; padding: 2px 0; overflow-x: auto; }
+.staged-cell {
+  position: relative; flex: none; width: 76px; height: 76px;
+  border-radius: 12px; overflow: hidden;
+}
+.staged-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.staged-shade { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.staged-cell[data-status="uploading"] .staged-shade { background: rgba(0,0,0,.3); }
+.staged-cell[data-status="error"] .staged-shade { background: rgba(0,0,0,.45); }
+.staged-progress { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #fff; }
+.staged-ring {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,.25); border-top-color: #fff;
+  animation: orb-spin 1s linear infinite;   /* 复用阴阳玉的旋转帧 */
+}
+.staged-progress b { font-size: 11px; line-height: 15px; font-weight: 600; }
+.staged-retry {
+  border: 0; border-radius: 999px; padding: 3px 10px;
+  background: var(--vermilion-button); color: #fff;
+  font-family: inherit; font-size: 11px; line-height: 15px; cursor: pointer;
+}
+.staged-edit {
+  position: absolute; left: 3px; bottom: 3px;
+  border-radius: 6px; background: rgba(0,0,0,.45);
+  color: #fff; font-size: 10px; line-height: 14px; padding: 1px 5px;
+}
+.staged-remove {
+  position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
+  border: 0; border-radius: 10px; background: rgba(0,0,0,.5);
+  color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  padding: 0;
+}
+.staged-remove .ic { width: 13px; height: 13px; }
 /* Markdown 工具条（MarkdownToolbar）：8 枚等宽，图标 22、名字 labelSmall */
 body[data-page="post"] .md-toolbar {
   display: flex; align-items: flex-start; justify-content: space-between;
@@ -2657,8 +2690,6 @@ body[data-page="inbox"] .kind-badge {
   background-position: center; background-size: 20px 20px; background-repeat: no-repeat;
 }
 body[data-page="inbox"] .kind-badge[data-kind="up"] { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI0IwMkEyMSIgZD0iTTEgMjFoNFY5SDF2MTJ6bTIyLTExYzAtMS4xLS45LTItMi0yaC02LjMxbC45NS00LjU3LjAzLS4zMmMwLS40MS0uMTctLjc5LS40NC0xLjA2TDE0LjE3IDEgNy41OSA3LjU5QzcuMjIgNy45NSA3IDguNDUgNyA5djEwYzAgMS4xLjkgMiAyIDJoOWMuODMgMCAxLjU0LS41IDEuODQtMS4yMmwzLjAyLTcuMDVjLjA5LS4yMy4xNC0uNDcuMTQtLjczdi0yeiIvPjwvc3ZnPg=="); }
-body[data-page="inbox"] .kind-badge[data-kind="warn"] { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzlFNzcyOSIgZD0iTTE4IDExdjJoNHYtMmgtNHptLTIgNi42MWMuOTYuNzEgMi4yMSAxLjY1IDMuMiAyLjM5LjQtLjUzLjgtMS4wNyAxLjItMS42LS45OS0uNzQtMi4yNC0xLjY4LTMuMi0yLjQtLjQuNTQtLjggMS4wOC0xLjIgMS42MXpNMjAuNCA1LjZjLS40LS41My0uOC0xLjA3LTEuMi0xLjYtLjk5Ljc0LTIuMjQgMS42OC0zLjIgMi40LjQuNTMuOCAxLjA3IDEuMiAxLjYuOTYtLjcyIDIuMjEtMS42NSAzLjItMi40ek00IDloMTZ2Mkg0Vjl6bTAgMnYyaDZ2LTJINHptMCA0djJoNnYtMkg0em0tMiAwdjRoMnYtNEgyem0wLTZ2MmgyVjlIMnptMC00djJoMlY1SDJ6Ii8+PC9zdmc+"); }
-body[data-page="inbox"] .kind-badge[data-kind="system"] { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzlFNzcyOSIgZD0iTTE4IDExdjJoNHYtMmgtNHptLTIgNi42MWMuOTYuNzEgMi4yMSAxLjY1IDMuMiAyLjM5LjQtLjUzLjgtMS4wNyAxLjItMS42LS45OS0uNzQtMi4yNC0xLjY4LTMuMi0yLjQtLjQuNTQtLjggMS4wOC0xLjIgMS42MXpNMjAuNCA1LjZjLS40LS41My0uOC0xLjA3LTEuMi0xLjYtLjk5Ljc0LTIuMjQgMS42OC0zLjIgMi40LjQuNTMuOCAxLjA3IDEuMiAxLjYuOTYtLjcyIDIuMjEtMS42NSAzLjItMi40ek00IDloMTZ2Mkg0Vjl6bTAgMnYyaDZ2LTJINHptMCA0djJoNnYtMkg0em0tMiAwdjRoMnYtNEgyem0wLTZ2MmgyVjlIMnptMC00djJoMlY1SDJ6Ii8+PC9zdmc+"); }
 body[data-page="inbox"] .kind-badge[data-kind="offer"] { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzlFNzcyOSIgZD0iTTE4IDExdjJoNHYtMmgtNHptLTIgNi42MWMuOTYuNzEgMi4yMSAxLjY1IDMuMiAyLjM5LjQtLjUzLjgtMS4wNyAxLjItMS42LS45OS0uNzQtMi4yNC0xLjY4LTMuMi0yLjQtLjQuNTQtLjggMS4wOC0xLjIgMS42MXpNMjAuNCA1LjZjLS40LS41My0uOC0xLjA3LTEuMi0xLjYtLjk5Ljc0LTIuMjQgMS42OC0zLjIgMi40LjQuNTMuOCAxLjA3IDEuMiAxLjYuOTYtLjcyIDIuMjEtMS42NSAzLjItMi40ek00IDloMTZ2Mkg0Vjl6bTAgMnYyaDZ2LTJINHptMCA0djJoNnYtMkg0em0tMiAwdjRoMnYtNEgyem0wLTZ2MmgyVjlIMnptMC00djJoMlY1SDJ6Ii8+PC9zdmc+"); }
 body[data-page="inbox"] .kind-badge[data-kind="mute"] { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzhDODQ3QyIgZD0iTTE0LjQgNkwxNCA0SDV2MTdoMnYtN2g1LjZsLjQgMmg3VjZoLTUuNnoiLz48L3N2Zz4="); }
 body[data-page="inbox"] .kind-badge[data-kind="application"] { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzZFNEM2QiIgZD0iTTIwIDNINHYyaDE2VjN6bTAgNUg0djJoMTZWOHpNMiAxMWgyMHYySDJ2LTJ6bTMgNGgxNHYySDV2LTJ6bTQgNGg2djJIOXYtMnoiLz48L3N2Zz4="); }
@@ -2892,22 +2923,22 @@ body[data-page="me"] .save-dock .btn { width: 100%; max-width: none; }
 .coll-dialog-inner h3 { margin: 0 0 14px; color: var(--ink-title); font-size: 16px; line-height: 24px; font-weight: 600; }
 
 /* 列表末端（ShrineListEnd：两侧 1×22dp 细线 + labelSmall、v28；States.kt:264-291） */
+/* 列表末端（ShrineListEnd：States.kt:264-291）：上下 padding 28、两侧 22×1dp
+   outlineVariant 细线、中间 labelSmall，两侧各留两个空格 ≈6px。
+   收尾装饰是横向细线——此前写成 1×22 竖线，方向反了。 */
 .page-end {
-  display: flex; align-items: center; justify-content: center; gap: 10px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
   color: var(--ink-muted); font-size: 11px; line-height: 15px;
-  margin: 28px 0 12px; text-align: center;
+  margin: 0; padding: 28px 0; text-align: center;
 }
-/* 收尾装饰是横向细线（ShrineListEnd：Box(Modifier.height(1.dp).width(22.dp))），
-   此前写成了 1×22 的竖线——方向反了。文字两侧各留 2dp（源码 "  $text  "）。 */
 .page-end::before, .page-end::after {
   content: ""; width: 22px; height: 1px; flex: none;
-  background: var(--hairline-divider);
+  background: var(--hairline-soft);
 }
 
 /* ── 14. 神社祝部（绘马 / 奉仕会 / 日志 / 举报） ─────────────── */
 
-.filter-bar { padding: 8px 16px; color: var(--ink-muted); font-size: 12.5px; }
-.filter-bar .pill { cursor: pointer; }
+/* .filter-bar 的 color/font 已并入下方主块；入口钮行独立成 .filter-entry（曾三处同名互踩） */
 
 /* 绘马卡（EmaCard：Cards.kt:316-339）——20dp 圆角、depth5/blur10、头像 40dp+12dp */
 .ema-list { margin-top: 4px; }     /* contentPadding top 4dp（ShrineBoardScreen.kt:454） */
@@ -3145,12 +3176,14 @@ body[data-page="me"] .save-dock .btn { width: 100%; max-width: none; }
 /* 档位胶囊：SoftPill（Chips.kt:154-182）——凹槽底、文字色描边 α0.3、h8 v3；
    凶=朱、末吉=InkMuted、小吉/中吉/吉=InkTitle、大吉=金（PlayScreen.kt:1020-1027） */
 .luck-card .pill.band { margin-top: 10px; }
-.luck-card .pill.band[data-band="凶"] { color: var(--vermilion); }
-.luck-card .pill.band[data-band="大吉"] { color: var(--gold); }
-.luck-card .pill.band[data-band="末吉"] { color: var(--ink-muted); }
-.luck-card .pill.band[data-band="小吉"],
-.luck-card .pill.band[data-band="中吉"],
-.luck-card .pill.band[data-band="吉"] { color: var(--ink-title); }
+/* 档位配色原本锁死在 .luck-card 作用域里，领奖台/榜单行的 .pill.band 拿不到
+   （安卓 PodiumSlot/LeaderRow 同用 luckBand 配色）。改成全局 .pill.band。 */
+.pill.band[data-band="凶"] { color: var(--vermilion); }
+.pill.band[data-band="大吉"] { color: var(--gold); }
+.pill.band[data-band="末吉"] { color: var(--ink-muted); }
+.pill.band[data-band="小吉"],
+.pill.band[data-band="中吉"],
+.pill.band[data-band="吉"] { color: var(--ink-title); }
 .luck-note { color: var(--ink-muted); font-size: 11px; line-height: 15px; margin: 12px 0 0; }
 .luck-actions {
   display: flex; align-items: center; margin: 14px 0 0;
@@ -3244,6 +3277,12 @@ body[data-page="me"] .save-dock .btn { width: 100%; max-width: none; }
 }
 /* 全端总在线时长（PlayScreen.kt:712-760）：SectionLabel + 卡内一段居中说明 */
 .total-card { padding: 22px 20px; text-align: left; }
+
+/* 脚注：labelSmall InkMuted 居中，与主句 10dp（PlayScreen.kt:747） */
+.total-card .total-foot {
+  margin: 10px 0 0; text-align: center;
+  color: var(--ink-muted); font-size: 11px; line-height: 15px;
+}
 .total-card p { margin: 0; color: var(--ink-body); font-size: 14.5px; line-height: 24px; }
 .total-card b { color: var(--vermilion); font-size: 22px; line-height: 32px; font-weight: 700; }
 
@@ -3610,9 +3649,9 @@ a.stat:hover { text-decoration: none; }
 .role-row.on .role-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
 .role-name { flex: 1; min-width: 0; }
 .role-cur { color: var(--ink-muted); font-size: 11px; line-height: 15px; }
-.filter-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 4px 2px; }
+.filter-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 4px 2px; color: var(--ink-muted); font-size: 12.5px; }
 .filter-bar .fb-label { color: var(--ink-muted); font-size: 11px; }
-.filter-bar .pill { text-decoration: none; }
+.filter-bar .pill { text-decoration: none; cursor: pointer; }
 
 /* 收藏夹管理 */
 .coll-row { padding: 12px 16px; }
@@ -3793,6 +3832,25 @@ a.stat:hover { text-decoration: none; }
     right: auto;
     width: min(720px, calc(100vw - 240px));
   }
+
+  /* 桌面端弹层一律居中对话框：贴底 sheet 是手机形态，宽窗口下悬在底角
+     （分享/收藏/表情/奉纳等）。定位用 50vw/50vh + translate 而不是 overlay
+     的 flex 居中——fixed 层的 flex 居中按「扣除滚动条的视口」算，页面一有
+     滚动条整体就左偏半条滚动条的宽度；vw/vh 含滚动条，对窗口正中。
+     rise-in 会覆写 transform，桌面端换成淡入；拖拽把手是贴底形态的部件，
+     对话框里不显示；内部滚动条藏掉（滚轮照常滚）。 */
+  .sheet-overlay { align-items: center; }
+  .sheet-overlay .sheet {
+    position: fixed; left: 50vw; top: 50vh;
+    transform: translate(-50%, -50%);
+    animation: fade-in 200ms ease-out;
+    border-radius: 28px;
+    max-height: 82vh;
+    scrollbar-width: none;
+  }
+  .sheet-overlay .sheet::-webkit-scrollbar { display: none; }
+  .sheet-overlay .sheet::before { display: none; }
+  .sheet-overlay:has(.offer-sheet) .offer-sheet { margin-top: 0; }
 }
 
 /* 侧栏分隔与导航项角标锚点 */
@@ -3885,23 +3943,17 @@ body.reset-page .auth-hero {
 }
 
 /* ── 2. 品牌印章 .brand-orb ───────────────────────────────────────────
- * 依据：任务书第 2 条 + AuthScreens.kt:739-753（圆角方块、朱底、白色鸟居）。
- * 目标值 68px / 圆角 22px / 图标 38px（源码旧值 60dp / 18dp / 30dp）；
- * 阴影按任务书用 --raise-accent（源码 accentRaised e=12 为 --raise-accent-lg）。
- * 底色任务书口径 --vermilion；暗色若需压暗的红，可单处改为 --vermilion-button
- * （源码 AuthScreens.kt:745 用 VermilionButton）。
+ * 与基础块（认证页通用段）同一套值：60dp 方块 / 18dp 圆角 / 鸟居 30dp，
+ * 阴影 accentRaised e=12 = --raise-accent-lg（AuthScreens.kt:739-753 现行）。
+ * 曾按「任务书」放大到 68px 并用 --raise-accent，两处均与源码不符，已撤。
  */
 /* 朱色印章式品牌标记：60dp 方块 / 18dp 圆角 / 白色鸟居 30dp
    （AuthScreens.kt:739-753，ArisuTheme 的 accentRaised e=12）。 */
 .brand-orb {
-  width: 60px;
-  height: 60px;
-  border-radius: 18px;
+  width: 60px; height: 60px; border-radius: 18px;
   background: var(--vermilion-button);
-  box-shadow: var(--raise-accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  box-shadow: var(--raise-accent-lg);
+  display: inline-flex; align-items: center; justify-content: center;
   color: var(--auth-on-mark);
 }
 
@@ -4046,10 +4098,6 @@ body.login-page .auth-hero:has(.recent-login:not([hidden])) + form .auth-card {
 .auth-card .form-row:last-child {
   margin-bottom: 0;
 }
-/* 「忘记密码」是密码字段内的尾行（AuthScreens.kt:396-409）：
-   整块 48 高（Material3 最小触摸区），与密码框之间不加间距。 */
-.auth-forgot { margin-top: 0; }
-
 /* ── 7. 输入槽 .well ────────────────────────────────────────────────
  * 依据：任务书第 7 条 + Inputs.kt:235-263（14dp 圆角凹槽、前导图标 18dp、
  * trailing 8dp）、Neumorphic.kt:289-307（neuInset 配方）。目标：高约 44px
@@ -4161,6 +4209,11 @@ body.reset-page .well .field:-webkit-autofill:focus {
   transition: background-color 9999s ease-out 0s;
 }
 
+/* Edge/旧 IE 给密码框自带「显示密码」按钮（::-ms-reveal），和网页自己的
+   眼睛开关叠成两只眼；隐藏原生按钮，切换只走 .well-act。 */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear { display: none; }
+
 /* ── 8. 字段标签 .form-label ────────────────────────────────────────
  * 依据：任务书第 8 条 + AuthScreens.kt:797-808（labelMedium InkMuted、
  * start 2dp、bottom 6dp）；目标 13px、下间距 8px。
@@ -4173,24 +4226,6 @@ body.reset-page .form-label {
   color: var(--ink-muted);
   font-size: 12.5px;               /* labelMedium（Type.kt:101-104） */
   line-height: 17px;
-}
-
-/* ── 9. 忘记密码 .auth-forgot ───────────────────────────────────────
- * 依据：任务书第 9 条 + AuthScreens.kt:396-409（右对齐、labelSmall InkMuted、
- * 6dp 圆角热区 h6/v4）；目标 13px。
- */
-.auth-forgot {
-  margin: 0;
-  text-align: right;
-}
-
-.auth-forgot a {
-  /* 安卓实测热区 48（496.8..544.8）、文字 11/15 居中；旧值 13px/18 偏高 */
-  display: inline-flex; align-items: center; justify-content: center;
-  min-height: 48px; padding: 0 6px; border-radius: 6px;
-  color: var(--ink-muted);
-  font-size: 11px;
-  line-height: 15px;
 }
 
 /* ── 10. 主按钮（认证页内的 .btn） ──────────────────────────────────
@@ -4569,8 +4604,8 @@ html.dark .post-detail .meta-badge.tint-gold { color: #c9ddf8; }
   width: 24.4px; height: 24.4px;            /* 42 × 0.58 */
   transform: translate(-50%, -50%);
   background: var(--neu-avatar-grey);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E") center / contain no-repeat;
-          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v1c0 .55.45 1 1 1h14c.55 0 1-.45 1-1v-1c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v1c0 .55.45 1 1 1h14c.55 0 1-.45 1-1v-1c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .comment .head .avatar::after { width: 17.4px; height: 17.4px; }   /* 30 × 0.58 */
 
@@ -4656,11 +4691,13 @@ html.dark .post-detail .meta-badge.tint-gold { color: #c9ddf8; }
   -webkit-mask: var(--act-ic) center / 17px 17px no-repeat;
           mask: var(--act-ic) center / 17px 17px no-repeat;
 }
-.actions .act[data-role="offer"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9.4' fill='none' stroke='%23000' stroke-width='1.7'/%3E%3Ctext x='12' y='16.6' text-anchor='middle' font-family='Helvetica,Arial,sans-serif' font-size='12.5' font-weight='600' fill='%23000'%3E%C2%A5%3C/text%3E%3C/svg%3E"); }
-.actions .act[data-role="up"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z'/%3E%3C/svg%3E"); }
-.actions .act[data-role="track"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z'/%3E%3C/svg%3E"); }
-.actions .act[data-role="fav"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z'/%3E%3C/svg%3E"); }
-.actions .act[data-role="jump"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z'/%3E%3C/svg%3E"); }
+/* 奉纳图标：Material currency_yen（rounded，PostDetailScreen.kt:1274 Icons.Rounded.CurrencyYen）。
+   不可用 SVG <text> 拼字形——mask 里的文本依赖字体可用性，渲染常碎。 */
+.actions .act[data-role="offer"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.82,3c0.34,0,0.66,0.17,0.84,0.46L12,10.29l4.34-6.83C16.52,3.17,16.84,3,17.18,3c0.79,0,1.27,0.87,0.84,1.54L13.92,11H17c0.55,0,1,0.45,1,1c0,0.55-0.45,1-1,1h-4v2h4c0.55,0,1,0.45,1,1c0,0.55-0.45,1-1,1h-4v3c0,0.55-0.45,1-1,1s-1-0.45-1-1v-3H7c-0.55,0-1-0.45-1-1c0-0.55,0.45-1,1-1h4v-2H7c-0.55,0-1-0.45-1-1c0-0.55,0.45-1,1-1h3.08L5.98,4.54C5.55,3.87,6.03,3,6.82,3z'/%3E%3C/svg%3E"); }
+.actions .act[data-role="up"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13 19V7.83l4.88 4.88c.39.39 1.03.39 1.42 0 .39-.39.39-1.02 0-1.41l-6.59-6.59c-.39-.39-1.02-.39-1.41 0l-6.6 6.58c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0L11 7.83V19c0 .55.45 1 1 1s1-.45 1-1z'/%3E%3C/svg%3E"); }
+.actions .act[data-role="track"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-1.29 1.29c-.63.63-.19 1.71.7 1.71h13.17c.89 0 1.34-1.08.71-1.71L18 16z'/%3E%3C/svg%3E"); }
+.actions .act[data-role="fav"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 17.27l4.15 2.51c.76.46 1.69-.22 1.49-1.08l-1.1-4.72 3.67-3.18c.67-.58.31-1.68-.57-1.75l-4.83-.41-1.89-4.46c-.34-.81-1.5-.81-1.84 0L9.19 8.63l-4.83.41c-.88.07-1.24 1.17-.57 1.75l3.67 3.18-1.1 4.72c-.2.86.73 1.54 1.49 1.08l4.15-2.5z'/%3E%3C/svg%3E"); }
+.actions .act[data-role="jump"] { --act-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 14H6l-2 2V5c0-.55.45-1 1-1h14c.55 0 1 .45 1 1v10c0 .55-.45 1-1 1z'/%3E%3C/svg%3E"); }
 .actions .act.on, .actions .act.on b { color: var(--vermilion); }
 .actions .act b { font-size: inherit; font-weight: inherit; color: inherit; }
 .actions .act + .act {
@@ -4751,16 +4788,6 @@ html.dark .post-detail .meta-badge.tint-gold { color: #c9ddf8; }
  * 上下 padding 28、两侧 22×1dp outlineVariant 细线、中间 labelSmall
  * onSurfaceVariant，两侧各留两个空格 ≈6px。
  * ────────────────────────────────────────────────────────────────────── */
-.page-end {
-  margin: 0; padding: 28px 0;
-  gap: 6px;
-  color: var(--ink-muted);
-  font-size: 11px; line-height: 15px;
-}
-.page-end::before, .page-end::after {
-  background: var(--hairline-soft);             /* outlineVariant */
-}
-
 /* ─── 13. 悬浮输入条（CommentInputBar，PostDetailScreen.kt:1661-1745）
  * 外距 左右 14 / 底 12；26dp 圆角毛玻璃 glassPanel(e=14, tint=NeuBaseHigh α0.92)；
  * 内 padding 6；表情钮 48dp 热区（图标 22）→ 凹槽输入框（14dp 圆角、
@@ -5851,10 +5878,10 @@ body[data-page="play"] .luck-actions .act::before {
   mask: var(--w5-act-icon) center / 16px 16px no-repeat;
 }
 body[data-page="play"] .luck-actions .act[data-role="share"] {
-  --w5-act-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23000%22%20d%3D%22M18%2016.08c-.76%200-1.44.3-1.96.77L8.91%2012.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5%201.25.81%202.04.81%201.66%200%203-1.34%203-3s-1.34-3-3-3-3%201.34-3%203c0%20.24.04.47.09.7L8.04%209.81C7.5%209.31%206.79%209%206%209c-1.66%200-3%201.34-3%203s1.34%203%203%203c.79%200%201.5-.31%202.04-.81l7.12%204.16c-.05.21-.08.43-.08.65%200%201.61%201.31%202.92%202.92%202.92%201.61%200%202.92-1.31%202.92-2.92s-1.31-2.92-2.92-2.92z%22%2F%3E%3C%2Fsvg%3E");
+  --w5-act-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23000%22%20d%3D%22M18%2016.08c-.76%200-1.44.3-1.96.77L8.91%2012.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5%201.25.81%202.04.81%201.66%200%203-1.34%203-3s-1.34-3-3-3-3%201.34-3%203c0%20.24.04.47.09.7L8.04%209.81C7.5%209.31%206.79%209%206%209c-1.66%200-3%201.34-3%203s1.34%203%203%203c.79%200%201.5-.31%202.04-.81l7.12%204.16c-.05.21-.08.43-.08.65%200%201.61%201.31%202.92%202.92%202.92s2.92-1.31%202.92-2.92-1.31-2.92-2.92-2.92z%22%2F%3E%3C%2Fsvg%3E");
 }
 body[data-page="play"] .luck-actions .act[data-role="save"] {
-  --w5-act-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23000%22%20d%3D%22M19%209h-4V3H9v6H5l7%207%207-7zM5%2018v2h14v-2H5z%22%2F%3E%3C%2Fsvg%3E");
+  --w5-act-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23000%22%20d%3D%22M16.59%209H15V4c0-.55-.45-1-1-1h-4c-.55%200-1%20.45-1%201v5H7.41c-.89%200-1.34%201.08-.71%201.71l4.59%204.59c.39.39%201.02.39%201.41%200l4.59-4.59c.63-.63.19-1.71-.7-1.71zM5%2019c0%20.55.45%201%201%201h12c.55%200%201-.45%201-1s-.45-1-1-1H6c-.55%200-1%20.45-1%201z%22%2F%3E%3C%2Fsvg%3E");
 }
 
 /* ──────────────────────────────────────────────────────────────────────
@@ -6410,8 +6437,8 @@ body[data-page="user"] .me-cover .avatar::before {
   width: 45px;                    /* 0.58 × 78（Avatar.kt:104） */
   height: 45px;
   background: var(--neu-avatar-grey);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E") center / contain no-repeat;
-          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v1c0 .55.45 1 1 1h14c.55 0 1-.45 1-1v-1c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v1c0 .55.45 1 1 1h14c.55 0 1-.45 1-1v-1c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 body[data-page="user"] .me-cover .avatar[data-role="kannushi"] { --w7-ring: var(--gold); }
 body[data-page="user"] .me-cover .avatar[data-role="guuji"] { --w7-ring: var(--vermilion); }
@@ -6651,10 +6678,12 @@ body[data-page="me"] .heat-wrap + .pill-tabs { margin-top: 20px; }
 .custom-area > :first-child { margin-top: 0; }
 .custom-area > :last-child { margin-bottom: 0; }
 
-/* 我的客房「资料」组里的开关行：标题与副标题两行（安卓同一 Column），开关右侧 */
-body[data-page="me"]:has(.me-cover) .entry .switch { margin-left: auto; flex: none; }
-/* 有值再跟开关时（固定头像行）：值和开关成一组靠右，间距 8dp（Inputs.kt:518-528） */
-body[data-page="me"]:has(.me-cover) .entry .val + .switch { margin-left: 8px; }
+/* 我的客房「资料」组里的开关行（MyRoomScreen.kt:594-609）：标题在左，
+   值文案+开关成组靠右（Inputs.kt:518-528，值→trailing 间 8dp），副题折到第二行。
+   旧版把 .switch 的 margin-left 也设成 auto，与 .val 的 auto 平分剩余空间，
+   开关被顶到行中间（用户点名）。 */
+body[data-page="me"]:has(.me-cover) .entry .switch { order: 3; margin-left: 8px; flex: none; }
+body[data-page="me"]:has(.me-cover) .entry .sub { order: 4; }
 
 /* ── TA 的帖子 PostsSection（UserProfileScreen.kt:737-805） ───────────
    · 外层 Column padding horizontal 16（:769-773）＝ wrap 的 16，无额外卡片；
@@ -7208,8 +7237,8 @@ body:has([data-role="dark-mode"]) .entry[data-role="dark-mode"]::before {
   width: 18px; height: 18px;
   background: currentColor;
   color: var(--ink-muted);
-  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M480-120q-151%200-255.5-104.5T120-480q0-138%2090-239.5T440-838q13-2%2023%203.5t16%2014.5q6%209%206.5%2021t-7.5%2023q-17%2026-25.5%2055t-8.5%2061q0%2090%2063%20153t153%2063q31%200%2061.5-9t54.5-25q11-7%2022.5-6.5T819-479q10%205%2015.5%2015t3.5%2024q-3%2011-14%2018t-22%204q-21%201-42%202.5t-36%2016.5T710-403q-1%2013-11%2020.5t-22%207.5h-1q-13-2-21-11t-8-20Z%22%2F%3E%3C%2Fsvg%3E");
-          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M480-120q-151%200-255.5-104.5T120-480q0-138%2090-239.5T440-838q13-2%2023%203.5t16%2014.5q6%209%206.5%2021t-7.5%2023q-17%2026-25.5%2055t-8.5%2061q0%2090%2063%20153t153%2063q31%200%2061.5-9t54.5-25q11-7%2022.5-6.5T819-479q10%205%2015.5%2015t3.5%2024q-3%2011-14%2018t-22%204q-21%201-42%202.5t-36%2016.5T710-403q-1%2013-11%2020.5t-22%207.5h-1q-13-2-21-11t-8-20Z%22%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M11.1,12.08c-2-3.88-0.92-7.36,0.07-9.27c0.19-0.36-0.12-0.77-0.53-0.72C5.62,2.77,1.78,7.16,1.99,12.41%20c0.01,0,0.01,0,0.01,0.01C2.62,12.15,3.29,12,4,12c1.66,0,3.18,0.83,4.1,2.15C9.77,14.63,11,16.17,11,18%20c0,1.52-0.87,2.83-2.12,3.51c0.98,0.32,2.03,0.5,3.11,0.5c3.13,0,5.92-1.44,7.76-3.69c0.26-0.32,0.04-0.79-0.37-0.82%20C16.89,17.37,13.1,15.97,11.1,12.08z%22%2F%3E%3Cpath%20d%3D%22M7,16l-0.18,0C6.4,14.84,5.3,14,4,14c-1.66,0-3,1.34-3,3s1.34,3,3,3c0.62,0,2.49,0,3,0c1.1,0,2-0.9,2-2%20C9,16.9,8.1,16,7,16z%22%2F%3E%3C%2Fsvg%3E");
+          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M11.1,12.08c-2-3.88-0.92-7.36,0.07-9.27c0.19-0.36-0.12-0.77-0.53-0.72C5.62,2.77,1.78,7.16,1.99,12.41%20c0.01,0,0.01,0,0.01,0.01C2.62,12.15,3.29,12,4,12c1.66,0,3.18,0.83,4.1,2.15C9.77,14.63,11,16.17,11,18%20c0,1.52-0.87,2.83-2.12,3.51c0.98,0.32,2.03,0.5,3.11,0.5c3.13,0,5.92-1.44,7.76-3.69c0.26-0.32,0.04-0.79-0.37-0.82%20C16.89,17.37,13.1,15.97,11.1,12.08z%22%2F%3E%3Cpath%20d%3D%22M7,16l-0.18,0C6.4,14.84,5.3,14,4,14c-1.66,0-3,1.34-3,3s1.34,3,3,3c0.62,0,2.49,0,3,0c1.1,0,2-0.9,2-2%20C9,16.9,8.1,16,7,16z%22%2F%3E%3C%2Fsvg%3E");
 }
 /* 该行副题左缘也要让开图标（安卓同一 Column，副题跟标题同列）→ 已由 grid 保证。 */
 /* 该行分隔线 startIndent = 48dp（图标行，Inputs.kt:468） */
@@ -7363,8 +7392,8 @@ body:has([data-role="dark-mode"]) .w9-reading-head::before {
   grid-column: 1; grid-row: 1 / span 2;
   width: 18px; height: 18px;
   background: currentColor; color: var(--ink-muted);
-  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M560-680H420q-25%200-42.5-17.5T360-740q0-25%2017.5-42.5T420-800h400q25%200%2042.5%2017.5T880-740q0%2025-17.5%2042.5T820-680H680v460q0%2025-17.5%2042.5T620-160q-25%200-42.5-17.5T560-220v-460ZM200-480h-60q-25%200-42.5-17.5T80-540q0-25%2017.5-42.5T140-600h180q25%200%2042.5%2017.5T380-540q0%2025-17.5%2042.5T320-480H200Z%22%2F%3E%3C%2Fsvg%3E");
-          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M560-680H420q-25%200-42.5-17.5T360-740q0-25%2017.5-42.5T420-800h400q25%200%2042.5%2017.5T880-740q0%2025-17.5%2042.5T820-680H680v460q0%2025-17.5%2042.5T620-160q-25%200-42.5-17.5T560-220v-460ZM200-480h-60q-25%200-42.5-17.5T80-540q0-25%2017.5-42.5T140-600h180q25%200%2042.5%2017.5T380-540q0%2025-17.5%2042.5T320-480H200Z%22%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M9%205.5c0%20.83.67%201.5%201.5%201.5H14v10.5c0%20.83.67%201.5%201.5%201.5s1.5-.67%201.5-1.5V7h3.5c.83%200%201.5-.67%201.5-1.5S21.33%204%2020.5%204h-10C9.67%204%209%204.67%209%205.5zM4.5%2012H6v5.5c0%20.83.67%201.5%201.5%201.5S9%2018.33%209%2017.5V12h1.5c.83%200%201.5-.67%201.5-1.5S11.33%209%2010.5%209h-6C3.67%209%203%209.67%203%2010.5S3.67%2012%204.5%2012z%22%2F%3E%3C%2Fsvg%3E");
+          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M9%205.5c0%20.83.67%201.5%201.5%201.5H14v10.5c0%20.83.67%201.5%201.5%201.5s1.5-.67%201.5-1.5V7h3.5c.83%200%201.5-.67%201.5-1.5S21.33%204%2020.5%204h-10C9.67%204%209%204.67%209%205.5zM4.5%2012H6v5.5c0%20.83.67%201.5%201.5%201.5S9%2018.33%209%2017.5V12h1.5c.83%200%201.5-.67%201.5-1.5S11.33%209%2010.5%209h-6C3.67%209%203%209.67%203%2010.5S3.67%2012%204.5%2012z%22%2F%3E%3C%2Fsvg%3E");
 }
 body:has([data-role="dark-mode"]) .w9-reading-title {
   grid-column: 2; grid-row: 1;
@@ -7583,8 +7612,8 @@ body:has([data-role="sticker-grid"]) .sticker-grid.manager .sticker-cell.add::be
   content: "";
   width: 20px; height: 20px;
   background: currentColor;
-  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M19%2013h-6v6h-2v-6H5v-2h6V5h2v6h6v2z%22%2F%3E%3C%2Fsvg%3E");
-          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M19%2013h-6v6h-2v-6H5v-2h6V5h2v6h6v2z%22%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M18%2013h-5v5c0%20.55-.45%201-1%201s-1-.45-1-1v-5H6c-.55%200-1-.45-1-1s.45-1%201-1h5V6c0-.55.45-1%201-1s1%20.45%201%201v5h5c.55%200%201%20.45%201%201s-.45%201-1%201z%22%2F%3E%3C%2Fsvg%3E");
+          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M18%2013h-5v5c0%20.55-.45%201-1%201s-1-.45-1-1v-5H6c-.55%200-1-.45-1-1s.45-1%201-1h5V6c0-.55.45-1%201-1s1%20.45%201%201v5h5c.55%200%201%20.45%201%201s-.45%201-1%201z%22%2F%3E%3C%2Fsvg%3E");
 }
 /* 计数行：模板 <div class="form-hint center">N/64</div> →
    安卓是左对齐 labelSmall（StickerSettingsOverlay.kt:216-221），不是居中。 */
@@ -7630,8 +7659,8 @@ body:has(.user-row .time) .user-row::before {
   grid-column: 1; grid-row: 1 / span 2;
   width: 22px; height: 22px;
   background: currentColor; color: var(--ink-muted);
-  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M480-540Zm-40%20380H120q-17%200-28.5-11.5T80-200q0-17%2011.5-28.5T120-240h320q17%200%2028.5%2011.5T480-200q0%2017-11.5%2028.5T440-160ZM200-280q-33%200-56.5-23.5T120-360v-360q0-33%2023.5-56.5T200-800h600q17%200%2028.5%2011.5T840-760v400q0%2017-11.5%2028.5T800-320H600v280q0%2017-11.5%2028.5T560-160H440v-160H280Zm120-80v-200h240v200Z%22%2F%3E%3C%2Fsvg%3E");
-          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M480-540Zm-40%20380H120q-17%200-28.5-11.5T80-200q0-17%2011.5-28.5T120-240h320q17%200%2028.5%2011.5T480-200q0%2017-11.5%2028.5T440-160ZM200-280q-33%200-56.5-23.5T120-360v-360q0-33%2023.5-56.5T200-800h600q17%200%2028.5%2011.5T840-760v400q0%2017-11.5%2028.5T800-320H600v280q0%2017-11.5%2028.5T560-160H440v-160H280Zm120-80v-200h240v200Z%22%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M21%2019V5c0-1.1-.9-2-2-2H5c-1.1%200-2%20.9-2%202v14c0%201.1.9%202%202%202h14c1.1%200%202-.9%202-2zM8.9%2013.98l2.1%202.53%203.1-3.99c.2-.26.6-.26.8.01l3.51%204.68c.25.33.01.8-.4.8H6.02c-.42%200-.65-.48-.39-.81L8.12%2014c.19-.26.57-.27.78-.02z%22%2F%3E%3C%2Fsvg%3E");
+          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M21%2019V5c0-1.1-.9-2-2-2H5c-1.1%200-2%20.9-2%202v14c0%201.1.9%202%202%202h14c1.1%200%202-.9%202-2zM8.9%2013.98l2.1%202.53%203.1-3.99c.2-.26.6-.26.8.01l3.51%204.68c.25.33.01.8-.4.8H6.02c-.42%200-.65-.48-.39-.81L8.12%2014c.19-.26.57-.27.78-.02z%22%2F%3E%3C%2Fsvg%3E");
 }
 /* 设备名（.name）：实测安卓「web」标题左缘 168px→64dp ＝ wrap16 + 18 + 22 + 14；
    bodyMedium。原 .user-row .name 是 600 粗、继承 14.5 → 去掉粗体。 */
@@ -7904,15 +7933,15 @@ body[data-page="search"] .history-row {
 body[data-page="search"] .history-row::before {
   content: ""; width: 17px; height: 17px; flex: none; margin-right: 12px;
   background: currentColor; color: var(--ink-muted);
-  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M480-120q-126%200-223-76.5T131-392q-4-15%206-27.5t27-14.5q16-2%2029%206t18%2024q24%2090%2099%20147t170%2057q117%200%20198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69%200-129%2032t-101%2088h70q17%200%2028.5%2011.5T360-600q0%2017-11.5%2028.5T320-560H160q-17%200-28.5-11.5T120-600q0-17%2011.5-28.5T160-640h40q29-62%2089.5-101T480-800q133%200%20226.5%2093.5T800-480q0%20133-93.5%20226.5T480-160Z%22%2F%3E%3C%2Fsvg%3E");
-          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M480-120q-126%200-223-76.5T131-392q-4-15%206-27.5t27-14.5q16-2%2029%206t18%2024q24%2090%2099%20147t170%2057q117%200%20198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69%200-129%2032t-101%2088h70q17%200%2028.5%2011.5T360-600q0%2017-11.5%2028.5T320-560H160q-17%200-28.5-11.5T120-600q0-17%2011.5-28.5T160-640h40q29-62%2089.5-101T480-800q133%200%20226.5%2093.5T800-480q0%20133-93.5%20226.5T480-160Z%22%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M17.65%206.35c-1.63-1.63-3.94-2.57-6.48-2.31-3.67.37-6.69%203.35-7.1%207.02C3.52%2015.91%207.27%2020%2012%2020c3.19%200%205.93-1.87%207.21-4.56.32-.67-.16-1.44-.9-1.44-.37%200-.72.2-.88.53-1.13%202.43-3.84%203.97-6.8%203.31-2.22-.49-4.01-2.3-4.48-4.52C5.31%209.44%208.26%206%2012%206c1.66%200%203.14.69%204.22%201.78l-1.51%201.51c-.63.63-.19%201.71.7%201.71H19c.55%200%201-.45%201-1V6.41c0-.89-1.08-1.34-1.71-.71l-.64.65z%22%2F%3E%3C%2Fsvg%3E");
+          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M17.65%206.35c-1.63-1.63-3.94-2.57-6.48-2.31-3.67.37-6.69%203.35-7.1%207.02C3.52%2015.91%207.27%2020%2012%2020c3.19%200%205.93-1.87%207.21-4.56.32-.67-.16-1.44-.9-1.44-.37%200-.72.2-.88.53-1.13%202.43-3.84%203.97-6.8%203.31-2.22-.49-4.01-2.3-4.48-4.52C5.31%209.44%208.26%206%2012%206c1.66%200%203.14.69%204.22%201.78l-1.51%201.51c-.63.63-.19%201.71.7%201.71H19c.55%200%201-.45%201-1V6.41c0-.89-1.08-1.34-1.71-.71l-.64.65z%22%2F%3E%3C%2Fsvg%3E");
 }
 body[data-page="search"] .history-row .h { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body[data-page="search"] .history-row::after {
   content: ""; width: 16px; height: 16px; flex: none; margin-left: 8px;
   background: currentColor; color: var(--ink-muted);
-  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M504-480%20348-636q-11-11-11-28t11-28q11-11%2028-11t28%2011l184%20184q6%206%208.5%2013t2.5%2015q0%208-2.5%2015t-8.5%2013L404-268q-11%2011-28%2011t-28-11q-11-11-11-28t11-28l156-156Z%22%2F%3E%3C%2Fsvg%3E");
-          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M504-480%20348-636q-11-11-11-28t11-28q11-11%2028-11t28%2011l184%20184q6%206%208.5%2013t2.5%2015q0%208-2.5%2015t-8.5%2013L404-268q-11%2011-28%2011t-28-11q-11-11-11-28t11-28l156-156Z%22%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M9.29%206.71c-.39.39-.39%201.02%200%201.41L13.17%2012l-3.88%203.88c-.39.39-.39%201.02%200%201.41.39.39%201.02.39%201.41%200l4.59-4.59c.39-.39.39-1.02%200-1.41L10.7%206.7c-.38-.38-1.02-.38-1.41.01z%22%2F%3E%3C%2Fsvg%3E");
+          mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M9.29%206.71c-.39.39-.39%201.02%200%201.41L13.17%2012l-3.88%203.88c-.39.39-.39%201.02%200%201.41.39.39%201.02.39%201.41%200l4.59-4.59c.39-.39.39-1.02%200-1.41L10.7%206.7c-.38-.38-1.02-.38-1.41.01z%22%2F%3E%3C%2Fsvg%3E");
 }
 
 /* 社员结果行：h16/v12、头像 38 + 12、昵称 titleMedium、7dp + RoleTag、
@@ -8201,19 +8230,18 @@ body:has(.bottom-nav) .stk-save-dock {
 .podium-cell.first .rank-seal { min-width: 36px; height: 36px; font-size: 16px; }
 /* 领奖台 2/3 名：朱字淡朱底 */
 .podium-cell:not(.first) .rank-seal { background: color-mix(in srgb, var(--vermilion) 14%, transparent); color: var(--vermilion); }
-.podium-cell .pod-av {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 42px; height: 42px; border-radius: 50%;
-  background: var(--neu-avatar-bg); color: var(--ink-muted);
-  font-size: 15px; font-weight: 600;
-}
-.podium-cell.first .pod-av { width: 52px; height: 52px; font-size: 18px; }
 .podium-cell .pod-nm {
   margin-top: 6px; max-width: 100%;
   font-size: 14.5px; line-height: 24px; color: var(--ink-body);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .podium-cell.first .pod-nm { font-size: 14.5px; font-weight: 600; }
+/* 领奖台/榜单行昵称的身份色（安卓 row.role.accent，PlayScreen.kt:904/976）。
+   模板挂了 data-role 但配色只写给过 .role-tag/.avatar，昵称一直是墨色。 */
+.pod-nm[data-role="kannushi"], .leader-row .nm[data-role="kannushi"] { color: var(--gold); }
+.pod-nm[data-role="guuji"], .leader-row .nm[data-role="guuji"] { color: var(--vermilion); }
+.pod-nm[data-role="houshi"], .pod-nm[data-role="temp_houshi"],
+.leader-row .nm[data-role="houshi"], .leader-row .nm[data-role="temp_houshi"] { color: var(--indigo); }
 .podium-cell .pill.band { margin-top: 4px; }
 .podium-cell .pod-score {
   margin-top: 4px; color: var(--vermilion);
@@ -8227,6 +8255,13 @@ body:has(.bottom-nav) .stk-save-dock {
 .podium-cell .pod-step { height: 16px; }
 .podium-cell.first .pod-step { height: 26px; background: color-mix(in srgb, var(--vermilion) 16%, transparent); }
 .podium-slot:last-child .pod-step { height: 10px; }
+/* 领奖台「我」角标（PlayScreen.kt:893-905）：叠在头像右上角的朱底小圆片，不占行高 */
+.podium-cell .avatar { position: relative; }
+.podium-cell .pod-me {
+  position: absolute; top: 0; right: 0;
+  background: var(--vermilion-button); color: #fff;
+  font-size: 10px; line-height: 1; padding: 2px 4px; border-radius: 999px;
+}
 
 .leader-rest { padding: 14px 0; display: flex; flex-direction: column; gap: 12px; }
 .leader-row { display: flex; align-items: center; gap: 8px; }
@@ -8524,17 +8559,9 @@ body.login-page .wrap, body.register-page .wrap, body.reset-page .wrap {
   justify-content: flex-start;
 }
 body.login-page .auth-hero { padding-top: 19.5px; margin-top: 111.4px; }
-body.login-page .auth-forgot {
-  /* 叠到密码框右下：不占独立一行（安卓的 48 热区上溢到密码框内）。
-     相对密码字段顶 48.2 = 安卓实测（标签顶 433.1 → 链接文字 496.8，减卡内偏移）。 */
-  position: absolute; right: 0;
-  top: 48.2px;
-  margin: 0;
-}
-/* 密码字段的下内边距补出「忘记密码 → 登录」之间的 40.3（安卓 544.8 → 585.1）。 */
+/* 字段 → 忘记密码(6+23) → 登录(16)，间距全按 AuthScreens.kt:396-414 的现行布局。 */
 body.login-page .auth-card .form-row:has(#pw) {
-  position: relative;
-  padding-top: 3.2px; padding-bottom: 32.5px;
+  padding-top: 3.2px;
 }
 
 /* 认证页按钮下方的链接与页脚：安卓「登录」字底 606.1 → 「没有账号？」646.9 = 40.8，
@@ -8542,7 +8569,8 @@ body.login-page .auth-card .form-row:has(#pw) {
 body.login-page .auth-links { margin: 26.3px 0 0; }
 body.login-page .auth-links + .form-hint { margin: 24.4px 0 0; }
 
-/* ── 注册页按安卓实测（AuthScreens.kt:800-860）──────────────────────
+/* ── 注册页按安卓实测（RegisterScreen 现 AuthScreens.kt:95-283；下列实测数值
+ * 是旧次对版时量的，行号已漂；改注册页布局前先对当前源码重量。 ──────────────
  * 品牌名 123.8 / 副题 169.5 / 昵称 239.6 / 邮箱 323.0 / 验证码 406.5 /
  * 密码 489.9 / 确认密码 573.3 / 注册 695.2 / 链接 757.0 / 页脚 805.0。
  * 行距 83.4（网页 81），hero 也要下移 12.8。 */
@@ -8655,8 +8683,9 @@ body[data-page="me"] .coll-foot { margin-bottom: -12.5px; }
   padding: 23.7px 20px 0;  /* 安卓：排序胶囊底 742.1 → 按钮文字 802.7 = 60.5 */
 }
 .sha-actions > * { flex: 1; text-align: center; }
-/* 「筛选」入口钮：顶栏动作样式（与搜索/发绘马同列） */
-.filter-bar { display: flex; align-items: center; gap: 6px; padding: 2px 16px 0; }
+/* 「筛选」入口钮：顶栏动作样式（与搜索/发绘马同列）。曾叫 .filter-bar，
+   与下方筛选行同名互踩（这里的 padding 会把筛选行的 6px 4px 2px 盖掉） */
+.filter-entry { display: flex; align-items: center; gap: 6px; padding: 2px 16px 0; }
 .fb-open {
   border: 0; background: none; cursor: pointer; font-family: inherit;
   padding: 4px 10px; border-radius: 999px;
@@ -8670,19 +8699,21 @@ body[data-page="me"] .coll-foot { margin-bottom: -12.5px; }
  * 偏松，整块被顶高。 */
 /* 弹窗垂直居中，内部任何间距变化都会移动整块——锁死高度 296（安卓实测
    316..612），内部再逐项对。 */
-.dialog { padding: 11.2px 22px 20px; height: 296px; box-sizing: border-box; }
-.dialog .dialog-title { margin: 0 0 16px; font-size: 22px; line-height: 32px; }
-.dialog .dialog-body { margin: 0 0 12px; font-size: 14.5px; line-height: 18.5px; }
-.dialog .form-row { margin: 0 0 12px; }
+.dialog:has(textarea[data-role="reason"]) {
+  padding: 11.2px 22px 20px; height: 296px; box-sizing: border-box;
+}
+.dialog:has(textarea[data-role="reason"]) .dialog-title { margin: 0 0 16px; font-size: 22px; line-height: 32px; }
+.dialog:has(textarea[data-role="reason"]) .dialog-body { margin: 0 0 12px; font-size: 14.5px; line-height: 18.5px; }
+.dialog:has(textarea[data-role="reason"]) .form-row { margin: 0 0 12px; }
 
 /* 附言框：安卓实测 48 高（432.8..480.8），网页 rows=2 的 textarea 是 96。 */
 .dialog textarea[data-role="reason"] { height: 48px; min-height: 48px; resize: none; }
 /* 按钮区：安卓视觉按钮 519.6..559.6（距弹窗底 612 = 52.4），文字 529.1。
    弹窗锁高后按钮用绝对定位贴底，避免被上方的附言区推着走。 */
-.dialog .dialog-actions {
+.dialog:has(textarea[data-role="reason"]) .dialog-actions {
   margin-top: 0; position: absolute; left: 22px; right: 22px; bottom: 47.4px;
 }
-.dialog { position: relative; }
+.dialog:has(textarea[data-role="reason"]) { position: relative; }
 
 /* @提及选择器：安卓收起键盘后面板顶约 679.7、标签文字 693.7（高 21），
    网页整体低 28.3——把 sheet 内容上移。 */
