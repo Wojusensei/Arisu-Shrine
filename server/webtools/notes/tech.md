@@ -29,7 +29,7 @@ related: web, contact, download
 | JUnit / Robolectric / Roborazzi | 4.13.2 / 4.14.1 / 1.46.1 | 单元、UI 与截图测试 |
 
 - `compileSdk` 35、`targetSdk` 35、`minSdk` 26，Java 17。
-- 当前版本：`versionCode 62`、`versionName 1.1.2.0`。
+- 当前版本：`versionCode 63`、`versionName 1.1.3.0`。
 - Markdown 渲染、新拟物组件、图片取景与表情包面板由项目内代码实现。
 
 ## 服务端

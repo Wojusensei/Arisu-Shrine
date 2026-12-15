@@ -16,8 +16,8 @@ android {
         applicationId = "dev.arisu.shrine"
         minSdk = 26
         targetSdk = 35
-        versionCode = 62
-        versionName = "1.1.2.0"
+        versionCode = 63
+        versionName = "1.1.3.0"
         // 出厂服务器地址：默认生产域名。本机联调用 -ParisuBaseUrl=http://10.0.2.2:8080
         // 覆盖，省得为跑一次模拟器就把源码里的生产地址改来改去（改完忘了还原就是事故）。
         // 写法上刻意不让模板串里出现引号：开源导出器的注释剥离器会把嵌套引号后的 // 当注释切掉
