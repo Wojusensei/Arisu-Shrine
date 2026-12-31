@@ -74,4 +74,27 @@ class ImagePrepTest {
             assertTrue("${w}×$h 取样后长边 $long 应 < 4096", long < 4096)
         }
     }
+
+    @Test
+    fun `超过服务端上限的原件不得原样上传`() {
+        val limit = 30L * 1024 * 1024
+        // 超限原件：压完就算没变小（高噪点透明 PNG），也不能退回原件直传
+        assertFalse(shouldKeepRaw(limit + 1, 9L * 1024 * 1024))
+        // 30MB 以内的大图原件：压小就用压出来的，压不变小才留原件
+        assertFalse(shouldKeepRaw(26_803_090, 9L * 1024 * 1024))
+        assertFalse(shouldKeepRaw(900 * 1024, 300 * 1024))
+        assertTrue(shouldKeepRaw(900 * 1024, 900 * 1024))
+        assertTrue(shouldKeepRaw(26_803_090, 27L * 1024 * 1024))
+        assertTrue(shouldKeepRaw(limit, limit))
+        assertFalse(shouldKeepRaw(limit, 1024 * 1024))
+        assertFalse(shouldKeepRaw(0, 300 * 1024))
+    }
+
+    @Test
+    fun `上传上限判定按 30MiB 闭区间`() {
+        assertTrue(uploadFits(1))
+        assertTrue(uploadFits(30L * 1024 * 1024))
+        assertFalse(uploadFits(0))
+        assertFalse(uploadFits(30L * 1024 * 1024 + 1))
+    }
 }

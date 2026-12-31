@@ -489,6 +489,11 @@ func parseVersion(v string) [5]int {
 
 var allowedExt = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true}
 
+// uploadLimitMessage 单图上限提示：数字跟着 config upload.max_bytes 走，客户端文案与此保持一致
+func (w *Web) uploadLimitMessage() string {
+	return "图片不能超过 " + strconv.FormatInt(w.Cfg.Upload.MaxBytes>>20, 10) + "MB"
+}
+
 func (w *Web) upload(c *gin.Context) {
 	v := w.viewer(c)
 	// 图床也拦禁言：上传的图都渲染在公共页面上（此前只拦了帖子区）
@@ -497,11 +502,18 @@ func (w *Web) upload(c *gin.Context) {
 	}
 	fh, err := c.FormFile("file")
 	if err != nil {
+		// 请求体闸先触发时 FormFile 会报 MaxBytesError：按单图上限提示，
+		// 别让用户看到「请选择文件」去反复挑同一张图
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			w.bad(c, w.uploadLimitMessage())
+			return
+		}
 		w.bad(c, "请选择文件")
 		return
 	}
 	if fh.Size > w.Cfg.Upload.MaxBytes {
-		w.bad(c, "图片不能超过 10MB")
+		w.bad(c, w.uploadLimitMessage())
 		return
 	}
 	ext := strings.ToLower(filepath.Ext(fh.Filename))

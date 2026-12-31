@@ -26,7 +26,7 @@ go run ./cmd/arisu                    # 服务 :8080
 | 搜索 | `GET search?q=&regex=` |
 | 游会 | `GET play/online` · `POST play/omikuji`（每日一签）· `GET play/omikuji/history` |
 | 日志 | `GET releases` · `GET releases/check?version=` · `POST releases`(宫司+) |
-| 其他 | `POST upload`（multipart，jpg/png/gif/webp ≤10MB）· `GET /uploads/*` · `GET /api/health` |
+| 其他 | `POST upload`（multipart，jpg/png/gif/webp ≤30MB）· `GET /uploads/*` · `GET /api/health` |
 
 错误统一为 `{"error": "中文提示"}` + 对应 HTTP 状态码。
 

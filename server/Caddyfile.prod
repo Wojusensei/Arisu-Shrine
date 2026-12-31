@@ -18,13 +18,19 @@
 {$DOMAIN} {
 	encode gzip
 
-	# 帖子图片直传：与后端 multipart 上限（12MB）对齐
-	request_body {
-		max_size 12MB
-	}
-
 	# ── 论坛后端 ────────────────────────────────────────────────
+	# 图片上传单独放宽：后端单图上限 30MiB，加 multipart 头尾约 31.5MB，32MB 兜住；
+	# 其余接口仍限 15MB（与后端非上传路径的 15MiB 请求体上限配套）。Caddy 的 MB 是十进制。
+	handle /api/upload {
+		request_body {
+			max_size 32MB
+		}
+		reverse_proxy arisu:8080
+	}
 	handle /api/* {
+		request_body {
+			max_size 15MB
+		}
 		reverse_proxy arisu:8080
 	}
 	handle /uploads/* {

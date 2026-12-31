@@ -10,9 +10,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import dev.arisu.shrine.data.remote.ApiError
+import dev.arisu.shrine.data.remote.UPLOAD_TOO_LARGE_MESSAGE
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlin.math.roundToInt
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -23,8 +26,14 @@ import kotlinx.coroutines.withContext
 /** 上传前压到的长边；再大服务端与 Caddy 的两道体积闸也会先卡住 */
 const val UPLOAD_MAX_DIM = 2048
 
+/** 服务端单图上限（config upload.max_bytes = 30MiB）；超限原件一律本地拦下，不再发给服务端换 413 */
+const val UPLOAD_MAX_BYTES = 30L * 1024 * 1024
+
 /** 小于这个体积且不超长边的图不折腾，原样上传 */
 private const val KEEP_RAW_BYTES = 700L * 1024
+
+/** 多选时逐张串行解码/压缩：9 张图同时解大图会把堆顶爆，OOM 后回落原图直接超限 */
+private val stageMutex = Mutex()
 
 /** 按文件头认图，不信任 ContentResolver 的 MIME。
  * 部分相册/网盘会把 HEIC/AVIF 标成 image/jpeg；这类文件原名带 .jpg 上传，
@@ -183,12 +192,78 @@ fun writeJpegToCache(
 }
 
 /**
+ * 上传用解码：先采样、再缩到目标尺寸、最后按 EXIF 转正。
+ * decodeForEdit 是先转正再交给调用方缩放，大图转正那一步会同时持有两张全尺寸位图；
+ * 这里把缩放提到转正之前，峰值内存少掉一整张图，多选大图时不容易 OOM。
+ */
+private fun decodeForUpload(file: File, maxDim: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = imageSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
+        }
+        val src = BitmapFactory.decodeFile(file.absolutePath, opts)
+        if (src != null) {
+            val scaled = scaleDownTo(src, maxDim)
+            return rotateBitmap(scaled, readExifDegrees(file))
+        }
+    }
+    // HEIC/AVIF 或 BitmapFactory 解不了的：ImageDecoder 自带方向修正，不再二次旋转
+    val decoded = decodeWithImageDecoder(file, maxDim) ?: return null
+    return scaleDownTo(decoded, maxDim)
+}
+
+/** 解不出（多半是超大图 OOM）就降一半目标再试一次：宁可分辨率略低，也别退回原图直传 */
+private fun decodeForUploadWithRetry(file: File, maxDim: Int): Bitmap? =
+    runCatching { decodeForUpload(file, maxDim) }.getOrNull()
+        ?: runCatching { decodeForUpload(file, maxDim / 2) }.getOrNull()
+
+/**
+ * 编码到 out；压完仍超过服务端上限就折半尺寸重来（基本只发生在高噪点透明 PNG）。
+ * 位图由本函数负责回收；返回 false 表示编码失败（含缩到 1024 仍超限）。
+ */
+private fun encodeUnderLimit(bitmap: Bitmap, out: File, keepAlpha: Boolean): Boolean {
+    var bmp = bitmap
+    while (true) {
+        val ok = runCatching {
+            out.outputStream().use { stream ->
+                bmp.compress(
+                    if (keepAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
+                    if (keepAlpha) 100 else 85,
+                    stream,
+                )
+            }
+        }.getOrDefault(false)
+        if (!ok) {
+            bmp.recycle()
+            return false
+        }
+        if (out.length() in 1..UPLOAD_MAX_BYTES) {
+            bmp.recycle()
+            return true
+        }
+        val long = maxOf(bmp.width, bmp.height)
+        if (long <= 1024) {
+            bmp.recycle()
+            return false
+        }
+        bmp = scaleDownTo(bmp, long / 2)
+    }
+}
+
+/**
  * 选图 → 可直接上传的暂存文件。
  *
- * 手机原图动辄 5–15MB（服务端 10MB、Caddy 12MB 两道闸），不压就是拿上传赌运气；
+ * 手机原图动辄 5–15MB（服务端单图上限 30MB），不压就是拿上传赌运气；
  * 压到长边 ≤2048 后典型只剩几百 KB。GIF 原样保留——重编码会把动图压成静帧。
+ * 任何路径返回的文件都必须 ≤ [UPLOAD_MAX_BYTES]：解不开/超限的原件不再原样直传。
  */
 suspend fun stagePickedImage(context: Context, uri: Uri, dir: File): File = withContext(Dispatchers.IO) {
+    stageMutex.withLock { stagePickedImageLocked(context, uri, dir) }
+}
+
+private suspend fun stagePickedImageLocked(context: Context, uri: Uri, dir: File): File {
     dir.mkdirs()
     val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
     val raw = File(dir, "picked_${System.currentTimeMillis()}.${extForMime(mime)}")
@@ -203,7 +278,15 @@ suspend fun stagePickedImage(context: Context, uri: Uri, dir: File): File = with
         throw if (it is ApiError) it else ApiError("读取图片失败，请换一张试试")
     }
     val kind = sniffImageKind(raw)
-    if (kind == "gif") return@withContext renamedWithExt(raw, "gif")
+    if (kind == "gif") {
+        // 动图不能重编码（会变静帧）；超过服务端上限只能本地直接拒，别把几十 MB 砸过去换 413
+        val gif = renamedWithExt(raw, "gif")
+        if (gif.length() > UPLOAD_MAX_BYTES) {
+            gif.delete()
+            throw ApiError(UPLOAD_TOO_LARGE_MESSAGE)
+        }
+        return gif
+    }
 
     val plainKind = kind == "jpeg" || kind == "png" || kind == "webp"
     val namedRaw = if (plainKind) renamedWithExt(raw, kind) else raw
@@ -219,39 +302,34 @@ suspend fun stagePickedImage(context: Context, uri: Uri, dir: File): File = with
     // 只有魔数与声明都对得上的 jpg/png/webp 才允许原样上传；
     // HEIC/AVIF 即使相册谎报 image/jpeg，也一律解码重编码成服务端认识的格式
     if (plainKind && !needsRecompress(kindMime, longEdge, namedRaw.length())) {
-        return@withContext namedRaw
+        return namedRaw
     }
 
-    val decoded = runCatching { decodeForEdit(namedRaw, UPLOAD_MAX_DIM) }.getOrNull()
-        ?: if (plainKind) return@withContext namedRaw
-        else throw ApiError("这张图片的格式暂不支持，请换一张试试")
-    // 取样是 2 的幂，解出来可能仍大于目标（2400 只会原样解出），必须再按比例缩一次
-    val bmp = scaleDownTo(decoded, UPLOAD_MAX_DIM)
-    val keepAlpha = bmp.hasAlpha() && (kind == "png" || mime == "image/png")
+    val decoded = decodeForUploadWithRetry(namedRaw, UPLOAD_MAX_DIM)
+    if (decoded == null) {
+        // 小图解不开仍原样上传求个运气；超过服务端上限的原件绝不直传
+        if (plainKind && uploadFits(namedRaw.length())) return namedRaw
+        if (plainKind) throw ApiError(UPLOAD_TOO_LARGE_MESSAGE)
+        throw ApiError("这张图片的格式暂不支持，请换一张试试")
+    }
+    val keepAlpha = decoded.hasAlpha() && (kind == "png" || mime == "image/png")
     // 扩展名先落变量：模板串里再嵌引号会被开源导出器的注释剥离器截断（见导出管线陷阱）
     val ext = if (keepAlpha) "png" else "jpg"
     val out = File(dir, "upload_${System.currentTimeMillis()}.$ext")
-    val ok = out.outputStream().use { stream ->
-        bmp.compress(
-            if (keepAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
-            if (keepAlpha) 100 else 85,
-            stream,
-        )
-    }
-    bmp.recycle()
-    if (!ok) {
+    if (!encodeUnderLimit(decoded, out, keepAlpha)) {
         out.delete()
-        if (plainKind) return@withContext namedRaw
+        if (plainKind && uploadFits(namedRaw.length())) return namedRaw
+        if (plainKind) throw ApiError(UPLOAD_TOO_LARGE_MESSAGE)
         throw ApiError("图片处理失败，请换一张试试")
     }
     // 压完反而更大（小图、本就是高压缩比源图）就用原件：压缩只为传得上去，不为折腾。
-    // 但 HEIC/AVIF 这类原件服务端不认，再大也得用转出来的 jpg。
-    if (plainKind && !recompressWorthIt(out.length(), namedRaw.length())) {
+    // 但原件本身超限时没有这个选项；HEIC/AVIF 这类原件服务端不认，也一律用转出来的 jpg。
+    if (plainKind && shouldKeepRaw(namedRaw.length(), out.length())) {
         out.delete()
-        return@withContext namedRaw
+        return namedRaw
     }
     namedRaw.delete()
-    out
+    return out
 }
 
 /** 要不要重编码：动图永远原样（重编码等于杀掉动画），其余看长边与体积 */
@@ -261,6 +339,13 @@ fun needsRecompress(mime: String, longEdge: Int, bytes: Long): Boolean =
 /** 压出来的件比原件小才值得用；空文件与变大都算不值 */
 fun recompressWorthIt(outBytes: Long, rawBytes: Long): Boolean =
     outBytes in 1 until rawBytes
+
+/** 文件体积是否在服务端单图上限内（空文件不算） */
+fun uploadFits(bytes: Long): Boolean = bytes in 1..UPLOAD_MAX_BYTES
+
+/** 原件仍可上传且压缩没换来更小体积时才用原件；超限原件必须用压出来的件 */
+fun shouldKeepRaw(rawBytes: Long, outBytes: Long): Boolean =
+    uploadFits(rawBytes) && !recompressWorthIt(outBytes, rawBytes)
 
 /* ══════════════════════════════════════════════════════════════════
  * 存相册

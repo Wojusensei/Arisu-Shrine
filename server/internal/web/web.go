@@ -88,9 +88,14 @@ func (w *Web) Router() *gin.Engine {
 	// IP 锁与验证码每 IP 限额全部失效）；反代部署显式配可信网段。
 	// 上游自己重写来源地址的部署（如 Cloudflare）改用 client_ip_header，见 clientIP
 	_ = r.SetTrustedProxies(w.Cfg.TrustedProxies)
-	// 全局请求体上限：15MB，防止超大 JSON/表单打满内存与磁盘
+	// 全局请求体上限：普通接口 15MB，图片上传单独放宽到 32MB（单图 30MiB + multipart 头尾），
+	// 防止超大 JSON/表单打满内存与磁盘
 	r.Use(gin.Recovery(), w.accessLog(), func(c *gin.Context) {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 15<<20)
+		limit := int64(15 << 20)
+		if c.Request.URL.Path == "/api/upload" {
+			limit = 32 << 20
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 		c.Next()
 	})
 	r.MaxMultipartMemory = 12 << 20

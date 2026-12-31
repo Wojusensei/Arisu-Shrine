@@ -661,11 +661,12 @@
   };
 
   // ── 图片上传（/api/upload 多部分表单） ────────────────────────
-  // 客户端压缩（ImagePrep.kt:200-255 同规则）：
+  // 客户端压缩（与 ImagePrep.kt 同规则）：
   //   长边 > 2048 或体积 > 700KB 才重编码成 JPEG 85（PNG 透明保留 PNG）；
-  //   GIF 永不重编码（重编码等于杀掉动画）；压完反而更大就用原件。
+  //   GIF 永不重编码（重编码等于杀掉动画）；压完反而更大就用原件（原件须在服务端上限内）。
   var UPLOAD_MAX_DIM = 2048;
   var KEEP_RAW_BYTES = 700 * 1024;
+  var UPLOAD_MAX_BYTES = 30 * 1024 * 1024; // 服务端单图上限（upload.max_bytes = 30MiB）
 
   function needsRecompress(file) {
     if (/gif/i.test(file.type || "")) return Promise.resolve(false);
@@ -689,24 +690,32 @@
       img.onload = function () {
         URL.revokeObjectURL(url);
         var w = img.naturalWidth, h = img.naturalHeight;
-        var longEdge = Math.max(w, h);
-        var ratio = longEdge > UPLOAD_MAX_DIM ? UPLOAD_MAX_DIM / longEdge : 1;
-        var cw = Math.max(1, Math.round(w * ratio));
-        var ch = Math.max(1, Math.round(h * ratio));
-        var cv = document.createElement("canvas");
-        cv.width = cw; cv.height = ch;
-        var cx = cv.getContext("2d");
         // PNG 保留透明；其余先铺白底（安卓 compress JPEG 前也是不透明位图）
         var keepAlpha = /png/i.test(file.type || "");
-        if (!keepAlpha) { cx.fillStyle = "#fff"; cx.fillRect(0, 0, cw, ch); }
-        cx.drawImage(img, 0, 0, cw, ch);
-        cv.toBlob(function (blob) {
-          // 压完反而更大就用原件（ImagePrep.recompressWorthIt 同语义）
-          if (!blob || blob.size >= file.size) { resolve(file); return; }
-          var ext = keepAlpha ? "png" : "jpg";
-          var name = (file.name || "image").replace(/\.[^.]+$/, "") + "." + ext;
-          resolve(new File([blob], name, { type: keepAlpha ? "image/png" : "image/jpeg" }));
-        }, keepAlpha ? "image/png" : "image/jpeg", keepAlpha ? 1 : 0.85);
+        function drawTo(maxDim) {
+          var longEdge = Math.max(w, h);
+          var ratio = longEdge > maxDim ? maxDim / longEdge : 1;
+          var cw = Math.max(1, Math.round(w * ratio));
+          var ch = Math.max(1, Math.round(h * ratio));
+          var cv = document.createElement("canvas");
+          cv.width = cw; cv.height = ch;
+          var cx = cv.getContext("2d");
+          if (!keepAlpha) { cx.fillStyle = "#fff"; cx.fillRect(0, 0, cw, ch); }
+          cx.drawImage(img, 0, 0, cw, ch);
+          cv.toBlob(function (blob) {
+            // 透明 PNG 压完仍超上限：折半尺寸再压（安卓 ImagePrep.encodeUnderLimit 同语义）
+            if (blob && blob.size > UPLOAD_MAX_BYTES && maxDim > 1024) {
+              drawTo(Math.floor(maxDim / 2));
+              return;
+            }
+            // 压完反而更大就用原件（安卓 shouldKeepRaw 同语义：原件自己在限内才留）
+            if (!blob || (blob.size >= file.size && file.size <= UPLOAD_MAX_BYTES)) { resolve(file); return; }
+            var ext = keepAlpha ? "png" : "jpg";
+            var name = (file.name || "image").replace(/\.[^.]+$/, "") + "." + ext;
+            resolve(new File([blob], name, { type: keepAlpha ? "image/png" : "image/jpeg" }));
+          }, keepAlpha ? "image/png" : "image/jpeg", keepAlpha ? 1 : 0.85);
+        }
+        drawTo(UPLOAD_MAX_DIM);
       };
       img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
       img.src = url;
@@ -717,7 +726,11 @@
     // 先按安卓规则决定要不要压，再发起上传
     return needsRecompress(file).then(function (need) {
       return need ? recompress(file) : file;
-    }).then(function (out) { return doUpload(out, onProgress); });
+    }).then(function (out) {
+      // 压完仍超服务端单图上限（大 GIF、解不开的原图）：本地直接拒，别拿 413 换「上传失败」
+      if (out.size > UPLOAD_MAX_BYTES) throw new Error("图片不能超过 30MB");
+      return doUpload(out, onProgress);
+    });
   };
 
   function doUpload(file, onProgress) {
@@ -730,6 +743,8 @@
         if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
       });
       xhr.addEventListener("load", function () {
+        // Caddy 请求体上限超出时回裸 413（不是 JSON），照服务端文案提示
+        if (xhr.status === 413) { reject(new Error("图片不能超过 30MB")); return; }
         try {
           var res = JSON.parse(xhr.responseText);
           if (xhr.status >= 200 && xhr.status < 300) resolve(res.url);

@@ -266,6 +266,16 @@ object Api {
 /** 后端返回的业务错误（中文提示直接透传给界面）；code 供限频等需要区分状态码的调用方使用 */
 class ApiError(message: String, val code: Int? = null) : Exception(message)
 
+/** 服务端单图上限 30MB 的统一提示（与后端上传接口文案一致）；413 没有 JSON 响应体时也回它 */
+const val UPLOAD_TOO_LARGE_MESSAGE = "图片不能超过 30MB"
+
+private fun httpErrorMessage(code: Int, msg: String?): String = when (code) {
+    401 -> "登录已过期，请重新登录"
+    // Caddy 的请求体上限先于后端返回裸 413，errorBody 不是 JSON；照服务端文案提示
+    413 -> msg ?: UPLOAD_TOO_LARGE_MESSAGE
+    else -> msg ?: "网络请求失败（HTTP $code）"
+}
+
 /** 把 Retrofit/网络异常规整成给用户看的中文提示 */
 fun Throwable.toApiMessage(): String = when (this) {
     is ApiError -> message ?: "请求失败"
@@ -276,10 +286,7 @@ fun Throwable.toApiMessage(): String = when (this) {
         } catch (_: Exception) {
             null
         }
-        when (code()) {
-            401 -> "登录已过期，请重新登录"
-            else -> msg ?: "网络请求失败（HTTP ${code()}）"
-        }
+        httpErrorMessage(code(), msg)
     }
     // 连不上服务器（断网 / 网络切换等 IOException 整族）：底层是英文异常
     // 信息（ConnectException / SocketException「Network unreachable」等），直接
@@ -303,7 +310,7 @@ suspend fun <T> apiCall(block: suspend () -> T): T {
         } catch (_: Exception) {
             null
         }
-        throw ApiError(msg ?: "网络请求失败（HTTP ${e.code()}）", e.code())
+        throw ApiError(httpErrorMessage(e.code(), msg), e.code())
     } catch (e: IOException) {
         // 只重试「请求确定没到达服务器」的失败：服务端重启/网络切换后，
         // 池化的旧连接在带 body 的请求上会失败一次（OkHttp 不重试已发

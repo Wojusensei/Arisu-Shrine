@@ -1,10 +1,15 @@
+# 有栖神社后端配置
+# 环境变量可覆盖同名配置：ARISU_SMTP_PASSWORD → smtp.password
+
 addr: ":8080"
-
-dev_mode: false
-base_url: "http://127.0.0.1:8080"
-
+# 对外可访问地址（用于拼图片 URL）：本机调试填局域网 IP，上云后填域名
+dev_mode: true  # 开发模式：验证码回显给接口、调试日志；生产部署必须改为 false
+base_url: "http://192.168.10.141:8080"
+# 反向代理部署时填可信网段，如 ["10.0.0.0/8"]；直连部署留空=不信任任何代理头
 trusted_proxies: []
-
+# 上游会重写来源地址时填头名（Cloudflare 部署填 CF-Connecting-IP），
+# 限频/防爆破/洪泛闸门按它计数；留空则按 trusted_proxies 的规则判定。
+# 采信的前提是源站只有反代可达——直连没封的部署填了等于交出计数维度
 client_ip_header: ""
 
 db:
@@ -16,30 +21,34 @@ redis:
   db: 0
 
 jwt:
-
+  # 真实密钥只走环境变量 ARISU_JWT_SECRET（openssl rand -hex 32），不入仓库；
+  # 保留占位符时启动会直接拒绝——旧密钥已随仓库提交，视为泄露
   secret: "change-me-to-a-long-random-string-please"
   access_ttl: 24h
-  refresh_ttl: 720h
+  refresh_ttl: 720h   # 30 天滑动续期：只要不退出就不用重新登录
 
 smtp:
-
+  # 不配置时验证码只打印在服务器日志（开发模式）
+  # QQ 邮箱：host smtp.qq.com 端口 465，密码用「授权码」
+  # 163：host smtp.163.com 端口 465；Gmail：host smtp.gmail.com 端口 465
+  # Outlook：host smtp-mail.outlook.com 端口 587
   host: ""
   port: 465
   username: ""
   password: ""
-  from: ""
+  from: ""    # 发件人，如 "有栖神社 <xxx@qq.com>"
 
 upload:
   dir: "uploads"
-  max_bytes: 10485760
+  max_bytes: 31457280  # 30MB
 
 limits:
   code_per_email_per_day: 10
   code_per_ip_per_day: 30
   post_interval: 30s
   comment_interval: 8s
-  newbie_post_interval: 120s
-  staff_apply_cooldown: 168h
-  deactivate_cooldown: 24h
-  hot_author_up_threshold: 20
-  flood_per_min: 300
+  newbie_post_interval: 120s   # 注册 24h 内的发帖冷却（新人限频）
+  staff_apply_cooldown: 168h   # 一周内不可重复申请临时奉仕
+  deactivate_cooldown: 24h     # 注销冷静期
+  hot_author_up_threshold: 20  # 单帖顶数达标解锁「热门作者」
+  flood_per_min: 300           # 单个来源每分钟请求总量上限（洪泛闸门）；0=关闭

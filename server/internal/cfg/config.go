@@ -99,7 +99,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("jwt.access_ttl", 24*time.Hour)
 	v.SetDefault("jwt.refresh_ttl", 30*24*time.Hour)
 	v.SetDefault("upload.dir", "uploads")
-	v.SetDefault("upload.max_bytes", 10<<20)
+	v.SetDefault("upload.max_bytes", 30<<20)
 	v.SetDefault("limits.code_per_email_per_day", 10)
 	v.SetDefault("limits.code_per_ip_per_day", 30)
 	v.SetDefault("limits.post_interval", 30*time.Second)

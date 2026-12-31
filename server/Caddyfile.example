@@ -6,8 +6,8 @@
 # 需要「论坛接管首页 + 静态落地页/文档」这套分工时，照 Caddyfile.prod 的 handle 分组。
 shrine.example.com {
     reverse_proxy 127.0.0.1:8080
-    # 帖子图片直传，放宽请求体限制
+    # 图片上传放宽到 32MB（与后端 30MiB 单图上限配套）；其余接口由后端限制 15MiB
     request_body {
-        max_size 12MB
+        max_size 32MB
     }
 }

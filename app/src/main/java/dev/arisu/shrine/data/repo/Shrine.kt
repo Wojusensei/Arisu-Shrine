@@ -1,6 +1,7 @@
 package dev.arisu.shrine.data.repo
 
 import android.content.Context
+import dev.arisu.shrine.core.media.UPLOAD_MAX_BYTES
 import dev.arisu.shrine.core.media.stagePickedImage
 import dev.arisu.shrine.core.util.SingleFlight
 import dev.arisu.shrine.core.util.TimeFmt
@@ -37,6 +38,7 @@ import dev.arisu.shrine.data.model.User
 import dev.arisu.shrine.data.model.avatarUrl
 import dev.arisu.shrine.data.remote.Api
 import dev.arisu.shrine.data.remote.ApiError
+import dev.arisu.shrine.data.remote.UPLOAD_TOO_LARGE_MESSAGE
 import dev.arisu.shrine.data.remote.ApplicationDto
 import dev.arisu.shrine.data.remote.CommentDto
 import dev.arisu.shrine.data.remote.CommentReq
@@ -1482,6 +1484,8 @@ object Shrine {
      */
     suspend fun uploadImage(file: File, onProgress: (Float) -> Unit = {}): String =
         withContext(Dispatchers.IO) {
+            // 最后一道保险：任何路径（取景器输出、历史暂存件）超限都不发出去换 413
+            if (file.length() > UPLOAD_MAX_BYTES) throw ApiError(UPLOAD_TOO_LARGE_MESSAGE)
             val mime = when (file.extension.lowercase()) {
                 "png" -> "image/png"
                 "gif" -> "image/gif"
